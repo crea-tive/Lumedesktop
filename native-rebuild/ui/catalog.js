@@ -29,7 +29,7 @@ export const modules = [
   {
     id: "dynamicIsland",
     title: "灵动岛",
-    description: "音乐播放信息与控制",
+    description: "桌面通知与快捷组件",
     toggle: true,
   },
   {
@@ -42,7 +42,7 @@ export const modules = [
   {
     id: "widgets",
     title: "桌面组件",
-    description: "时间、日历、天气、黄历、性能、音乐、音频频谱与图标收纳",
+    description: "时间、日历、天气、黄历、性能、音频频谱与图标收纳",
   },
 ];
 export const widgets = [
@@ -68,11 +68,6 @@ export const widgets = [
     id: "performance",
     title: "性能",
     description: "在桌面查看 CPU、GPU、内存与网络状态。",
-  },
-  {
-    id: "music",
-    title: "音乐",
-    description: "在桌面显示 Lume 音乐的歌曲和进度，并控制播放、暂停与切歌。",
   },
   {
     id: "spectrum",
@@ -101,16 +96,15 @@ const englishItems = {
   icons: ["Icon hiding", "Double-click the desktop to hide icons"],
   minimize: ["macOS minimize animation", "Smooth window minimizing"],
   dock: ["Dock", "Launchpad and favourite apps"],
-  dynamicIsland: ["Dynamic Island", "Music playback information and controls"],
+  dynamicIsland: ["Dynamic Island", "Desktop notifications and quick widgets"],
   radial: ["Radial menu", "Quick access to screenshot and desktop tools"],
-  widgets: ["Desktop widgets", "Clock, calendar, weather, almanac, performance, music, audio spectrum and icon organizer"],
+  widgets: ["Desktop widgets", "Clock, calendar, weather, almanac, performance, audio spectrum and icon organizer"],
   notes: ["Notes", "Show a sticky note on your desktop; open it to write and manage Markdown notes."],
   clock: ["Clock", "Display the time on your desktop in three styles: Style 1, Style 2 and Style 3."],
   calendar: ["Calendar", "Display a monthly calendar on your desktop with today highlighted."],
   weather: ["Weather", "Display current weather on your desktop."],
   almanac: ["Almanac", "Display the lunar calendar and daily auspicious and inauspicious activities."],
   performance: ["Performance", "View CPU, GPU, memory and network status on your desktop."],
-  music: ["Music", "Display the current Lume Music track and progress, with playback and track controls."],
   pomodoro: ["Tomato timer", "Time your work with focus sessions, short breaks and long breaks."],
   moments: ["Moments", "Put your own photos and videos on the desktop; several take turns."],
   countdown: ["Countdown", "Count down to a day or up from one: a holiday, a birthday, an anniversary."],

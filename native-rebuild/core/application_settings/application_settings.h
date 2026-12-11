@@ -25,7 +25,10 @@ struct Preferences {
     int interfaceScale = 75;
     std::vector<std::string> gamePrograms;
     std::string uiTheme = "dark-violet";
-    bool updateReminders = true;
+    // Personal build: this copy is not tracked by the upstream release feed, so
+    // an enabled reminder would poll lumedesktop.com and offer an update that
+    // would overwrite the trim. Users can still turn it back on in settings.
+    bool updateReminders = false;
 };
 enum class ReadStatus { Missing, Loaded, Failed };
 struct FileRead {
