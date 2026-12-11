@@ -1,7 +1,6 @@
 #include "apps/shell/diagnostic_report.h"
 #include "apps/shell/resource_snapshot.h"
 #include "apps/shell/self_check.h"
-#include "apps/shell/wallpaper_resource_history.h"
 #include "platform/windows/diagnostics/runtime_log.h"
 #include "platform/windows/text_util.h"
 
@@ -852,14 +851,6 @@ DiagnosticReportResult WriteDiagnosticReport(const DiagnosticReportInput& input)
         add("windows-events.txt", crashes.text);
         const auto checks = RunSelfChecks(input.installDirectory, input.modules);
         add("self-check.json", dump(SelfChecksJson(checks)));
-        // Read once so all four exports describe the same bounded, redacted
-        // history. Preserve them ahead of the larger logs and crash dumps.
-        auto wallpaperHistory = ReadWallpaperResourceHistory(input.logDirectory);
-        add("wallpaper-resource-summary.json", dump(wallpaperHistory.summaryState));
-        add("wallpaper-resource-summary.txt", "\xEF\xBB\xBF" + wallpaperHistory.summary);
-        add("wallpaper-resources.jsonl", std::move(wallpaperHistory.records));
-        add("wallpaper-resources.csv", std::move(wallpaperHistory.csv));
-
         std::error_code error;
         const auto newest = [](std::vector<fs::directory_entry>& list) {
             std::sort(list.begin(), list.end(), [](const auto& left, const auto& right) {

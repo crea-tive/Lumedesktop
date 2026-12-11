@@ -1,11 +1,9 @@
 #include "apps/shell/desktop_application.h"
-#include "platform/windows/folia_music_runtime.h"
 #include "apps/shell/desktop_service_lifecycle.h"
 #include "platform/windows/text_util.h"
 #include "platform/windows/lume_window_ids.h"
 #include "platform/windows/ui_stall_trace.h"
 #include "apps/shell/calendar_session.h"
-#include "platform/windows/music_desktop_controls.h"
 #include "platform/windows/calendar/todo_sheet_window.h"
 #include "platform/windows/control_center/control_center_window.h"
 #include "core/todo/todo_time.h"
@@ -24,8 +22,6 @@
 #include "apps/shell/desktop_icons_session.h"
 #include "apps/shell/taskbar_session.h"
 #include "apps/shell/minimize_animation_session.h"
-#include "apps/shell/music_preferences_session.h"
-#include "apps/shell/music_library_coordinator.h"
 #include "apps/shell/notes_session.h"
 #include "core/settings/json_settings_codec.h"
 #include "core/settings/settings_store.h"
@@ -35,23 +31,17 @@
 #include "core/application_settings/application_settings.h"
 #include "platform/windows/diagnostics/runtime_log.h"
 #include "apps/shell/island_adapter.h"
-#include "apps/shell/island_media_adapter.h"
 #include "apps/shell/material_capture_permission.h"
 #include "apps/shell/material_capture_permission_session.h"
 #include "apps/shell/todo_board.h"
 #include "apps/shell/glass_settings_session.h"
-#include "apps/shell/external_lyrics.h"
 #include "core/ui/clock_page_state.h"
 #include "core/ui/system_feature_page_commands.h"
-#include "core/ui/music_library_protocol.h"
 #include "platform/windows/clock_runtime.h"
 #include "platform/windows/local_settings_file_store.h"
-#include "platform/windows/music_login_diagnosis.h"
-#include "platform/windows/music_score_source.h"
 #include "platform/windows/webview_page_window.h"
 #include "platform/windows/reminder/local_reminder_runtime.h"
 #include "platform/windows/shell_activation.h"
-#include "platform/windows/music_system_fonts.h"
 #include "platform/windows/widget_ui/desktop_level.h"
 #include "platform/windows/widget_ui/LumeWidgetPositionEditor.h"
 #include "apps/shell/picker_graphics.h"
@@ -91,52 +81,8 @@ MinimizeAnimationScope AnimationScope(const DesktopApplicationOptions& options) 
     if(!scope.threadId){scope.threadId=GetCurrentThreadId();scope.processId=GetCurrentProcessId();}
     return scope;
 }
-WallpaperSessionOptions WallpaperOptions(const DesktopApplicationOptions& options,bool balancedMode,
-    std::function<void(std::string,std::string)> downloaded,
-    std::function<void(std::string,std::string,std::function<void(std::string)>)> authorize) {
-    auto wallpaper=options.wallpaperOptions;
-    wallpaper.verification=options.verification;
-    wallpaper.balancedMode=balancedMode;
-    if(!wallpaper.downloadCompleted)wallpaper.downloadCompleted=std::move(downloaded);
-    if(!options.verification)wallpaper.authorizeDownload=std::move(authorize);
-    return wallpaper;
-}
 ApplicationSettingsOptions SettingsOptions(const DesktopApplicationOptions& options) {
     auto settings=options.applicationSettings;settings.verification=options.verification;return settings;
-}
-AccountSessionOptions AccountOptions(const DesktopApplicationOptions& options) {
-    auto account=options.accountOptions;account.verification=options.verification;return account;
-}
-MusicSessionOptions MusicOptions(const DesktopApplicationOptions& options,
-                                 std::function<void()> wake) {
-    auto music = options.music;
-    if (!music.wake) music.wake = std::move(wake);
-    return music;
-}
-MusicProviderAccountOptions MusicAccountOptions(const DesktopApplicationOptions& options,
-                                                std::function<void()> wake) {
-    auto accounts = options.musicAccounts;
-    accounts.verification = options.verification;
-    accounts.wake = std::move(wake);
-    if (!accounts.verification && !accounts.execute)
-        accounts.runtime = SharedFoliaMusicRuntime(accounts.root);
-    return accounts;
-}
-MusicBackgroundSessionOptions MusicBackgroundOptions(const DesktopApplicationOptions& options,
-                                                      std::function<void()> wake) {
-    auto background = options.musicBackground;
-    background.verification = options.verification;
-    background.initiallyVisible = false;
-    background.wake = std::move(wake);
-    if(background.wallpaperLibraryRoot.empty())background.wallpaperLibraryRoot=options.wallpaperOptions.root;
-    return background;
-}
-MusicFontAssetSessionOptions MusicFontOptions(const DesktopApplicationOptions& options,
-                                             std::function<std::vector<std::string>()> selected) {
-    auto fonts=options.musicFonts;
-    fonts.verification=options.verification;
-    if(!fonts.selectedFamilies)fonts.selectedFamilies=std::move(selected);
-    return fonts;
 }
 UpdateNotificationOptions UpdateOptions(const DesktopApplicationOptions& options,
                                        UpdateNotificationSession::RequestCheck check,
@@ -165,10 +111,6 @@ struct DesktopApplication::State {
         if(!permissionChecked&&materialPermission.Defer(request,thread,options.verification))return;
         if(request.target==NativeMaterialTarget::Note){
             if(const auto message=notes.HandleMaterialSelection(request))Post(*message);
-        } else if(request.target==NativeMaterialTarget::MusicDesktop){
-            if(const auto message=musicDesktop.HandleMaterialSelection(request))Post(*message);
-            // An added music widget answers for its own window; the page shows the first only.
-            else for(auto& extra:musicDesktopExtras)if(extra&&extra->HandleMaterialSelection(request))break;
         }
         Wake();
     }
@@ -303,21 +245,10 @@ struct DesktopApplication::State {
         DynamicIslandSessionOptions value;
         value.preferencesPath=options.dynamicIslandPreferencesPath;
         value.notify=[this](const std::wstring& message){if(!exiting){Post(message);Wake();}};
-        value.control=[this](dynamic_island::Action action,const dynamic_island::Media& media){
-            const auto snapshot=music.Snapshot();
-            if(exiting||!snapshot.current||snapshot.session!=media.session||snapshot.current->id!=media.id)return;
-            ui::MusicPageCommand command;command.session=media.session;command.id=media.id;
-            command.action=action==dynamic_island::Action::Previous?ui::MusicAction::Previous:
-                action==dynamic_island::Action::Next?ui::MusicAction::Next:ui::MusicAction::Toggle;
-            musicCommands.push_back(command);Wake();
-        };
+        // The island only drives other players' media now; Lume no longer has a
+        // player of its own, so the session-control port stays empty.
         if(!options.verification) {
-            value.externalMedia=[this]{
-                auto media=systemMedia.Snapshot();
-                if(media)externalLyrics.Apply(*media);
-                else externalLyrics.Clear();
-                return media;
-            };
+            value.externalMedia=[this]{return systemMedia.Snapshot();};
             value.externalControl=[this](dynamic_island::Action action){systemMedia.Control(action);};
             value.externalSetPlaying=[this](bool playing){systemMedia.SetPlaying(playing);};
         }
@@ -512,27 +443,11 @@ struct DesktopApplication::State {
                 Post(message);
                 if(!exiting){dynamicIsland.SetEnglish(applicationSettings.Preferences().language=="en");lume::platform::windows::TodoSheetWindow::SetEnglish(applicationSettings.Preferences().language=="en");lume::platform::windows::ControlCenterWindow::SetEnglish(applicationSettings.Preferences().language=="en");updateNotifications.SetLanguage(applicationSettings.Preferences().language=="en");updateNotifications.Wake();Wake();}
             },
-            [this](bool balanced){return wallpaper.SetBalancedMode(balanced);}),
-        wallpaper(instance,WallpaperOptions(this->options,applicationSettings.BalancedMode(),
-            [this](std::string id,std::string source){if(!exiting)account.RecordWallpaperDownload(std::move(id),std::move(source));},
-            [this](std::string id,std::string source,std::function<void(std::string)> completed){
-                if(exiting){completed("WALLPAPER_CANCELLED");return;}
-                account.AuthorizeWallpaperDownload(std::move(id),std::move(source),std::move(completed));}),
-            Poster()),
-        musicBackground(MusicBackgroundOptions(this->options,[this]{Wake();}),files),
-        account(instance,AccountOptions(this->options),
-            Poster()),
-        music(PlaybackOptions()),
-        musicAccounts(MusicAccountOptions(this->options,[this]{Wake();})),
-        musicOnline(OnlineOptions()),
-        musicLibrary(LibraryOptions()),
-        appInstance(instance),
-        musicDesktop(instance,DesktopMusicOptions(),
-            [this](const ui::MusicPageCommand& command){MusicDesktopCommand(command);},[this]{Open(ManagerPage::MusicDesktop);}),
+            // The wallpaper module was the only consumer of this port; game
+            // policy itself is applied through SetGamePreferences below.
+            [](bool){return true;}),
         notes(instance,NotesSessionOptions{this->options.notesPath,this->options.notesWidgetPath,this->options.verification,nullptr,
             Poster()}),
-        musicPreferences(std::filesystem::u8path(this->options.musicPreferencesPath),files),
-        musicFonts(MusicFontOptions(this->options,[this]{return SelectedFontFamilies();})),
         updateNotifications(instance,UpdateOptions(this->options,[this](bool manual){return RequestUpdate(manual);},
             [this](const update_notification::Notice& notice){return PresentUpdate(notice);},
             [this](const update_notification::Notice& notice){return !exiting&&dynamicIsland.ShowUpdateNotice(notice.version);},
@@ -558,28 +473,10 @@ struct DesktopApplication::State {
             if(remindersStarted)reminders.Refresh();
             if(ready&&visible)Post(todoBoard.State());
         });
-        window.ConfigureWallpaper(
-            [this](const ui::WallpaperPageCommand& command){
-                if(exiting)return;
-                if(command.action==ui::WallpaperAction::Stats||command.action==ui::WallpaperAction::Like||
-                    command.action==ui::WallpaperAction::EndStats) {
-                    if(command.action!=ui::WallpaperAction::EndStats&&!wallpaper.IsOfficialId(command.id)) {
-                        account.HandleWallpaper({ui::WallpaperAction::EndStats});return;
-                    }
-                    account.HandleWallpaper(command);
-                }
-                else wallpaper.HandlePage(command,window.Handle());
-            },
-            wallpaper.MediaDirectory(),
-            [this](std::vector<std::wstring> paths){wallpaper.HandleDroppedFiles(std::move(paths));});
-        window.ConfigureMusicDrop([this](std::vector<std::wstring> paths){
-            if(!this->options.musicLibrary.root.empty()) {
-                if(!musicLibrary.Import(std::move(paths)))musicLibraryCoordinator.Failure("busy");
-            }
-            else if(this->options.verification)music.ImportLocalFiles(std::move(paths));
-        });
-        window.ConfigureMusicFonts(musicFonts.AssetDirectory().wstring(),
-            [this](std::wstring_view filename){return musicFonts.AssetSize(filename);});
+        // The wallpaper and music pages are gone; the page window still parses
+        // their commands for any leftover markup, so the ports stay empty.
+        window.ConfigureWallpaper([](const ui::WallpaperPageCommand&){},std::wstring{},[](std::vector<std::wstring>){});
+        window.ConfigureMusicDrop([](std::vector<std::wstring>){});
         window.SetInterfaceScale(applicationSettings.Preferences().interfaceScale);
         window.ConfigureThreadWake(lume::window_ids::ShellWakeMessage,[this]{DrainPendingWork();});
         window.ConfigureApplicationCommands([this](std::wstring_view message){
@@ -607,61 +504,20 @@ struct DesktopApplication::State {
                 } else if(const auto reply=applicationSettings.HandlePage(*command,window.Handle()))Post(*reply);
             } else if(const auto rename=ui::ParseOrganizerRenamePageJson(message)) {
                 if(const auto reply=organizer.RenameFromPage(*rename)){Post(*reply);Wake();}
-            } else if(const auto accountCommand=ui::ParseAccountPageJson(message))account.HandlePage(*accountCommand,window.Handle());
+            }
             else if(const auto notificationReply=dynamicIsland.HandleNotifications(message)){
                 Post(*notificationReply);updateNotifications.Wake();
             }
             else if(const auto toolsReply=dynamicIsland.HandleTools(message))Post(*toolsReply);
             else if(const auto glassReply=glassSettings.Handle(message))Post(*glassReply);
             else if(const auto boardReply=todoBoard.Handle(message))Post(*boardReply);
-            else if(const auto providerCommand=ParseMusicProviderAccountCommand(message)) {
-                Post(musicAccounts.HandlePage(*providerCommand));
-                musicOnline.AccountsChanged();
-            }
-            else if(const auto onlineCommand=ParseMusicOnlineCommand(message)) {
-                Post(musicOnline.HandlePage(*onlineCommand));
-            }
-            else if(const auto libraryCommand=ui::ParseMusicLibraryCommand(message)) {
-                musicLibraryCoordinator.Command(*libraryCommand);
-            }
             else if(const auto replies=NotesReply(message)) {
                 for(const auto& reply:*replies)Post(reply);
-            }
-            else if(const auto reply=musicDesktop.HandleMessage(std::wstring(message))) {
-                Post(*reply);
-            }
-            else if(const auto systemFontsReply=music::fonts::HandleMusicSystemFonts(message)) {
-                Post(*systemFontsReply);
-            }
-            else if(const auto fontReply=musicFonts.HandleMessage(message,window.Handle())) {
-                Post(*fontReply);
-            }
-            else if(const auto backgroundCommand=ui::ParseMusicBackgroundPageJson(message)) {
-                Post(musicBackground.HandlePage(*backgroundCommand,window.Handle()));
-            }
-            else if(const auto preferencesCommand=ui::ParseMusicPreferencesPageJson(message)) {
-                Post(musicPreferences.HandlePage(*preferencesCommand));
-            } else if(const auto musicCommand=ui::ParseMusicPageJson(message)) {
-                if(musicCommand->action==ui::MusicAction::Close ||
-                   (musicCommand->action==ui::MusicAction::Visibility&&!musicCommand->flag)) {
-                    musicAccounts.CancelActive();musicFonts.Cancel();
-                    musicOnline.Cancel();
-                    musicLibrary.SetVisible(false);
-                    musicBackground.CancelActive();musicBackground.SetVisible(false);
-                } else if(musicCommand->action==ui::MusicAction::Open ||
-                          (musicCommand->action==ui::MusicAction::Visibility&&musicCommand->flag)) {
-                    musicBackground.SetVisible(true);
-                    musicLibrary.SetVisible(true);
-                    Post(musicBackground.State());
-                }
-                musicCommands.push_back(*musicCommand);
-                Wake();
             }
         });
         const MaterialSelectionHandler selectMaterial=[this](ui::PageCommand command,HWND source){Dispatch(command,false,source);};
         const NativeMaterialSelectionHandler selectNativeMaterial=[this](NativeMaterialRequest request){DispatchNativeMaterial(std::move(request));};
         notes.SetMaterialSelectionHandler(selectNativeMaterial);
-        musicDesktop.SetMaterialSelectionHandler(selectNativeMaterial);
         calendar.SetMaterialSelectionHandler(selectMaterial);
         calendar.SetOwner([this]{return window.Handle();});
         // Each widget has its own glass settings and corner radius; the page
@@ -706,25 +562,10 @@ struct DesktopApplication::State {
             dynamicIsland.SetToolsVisible(visible&&ready&&!exiting);
             if(!visible)materialPermission.Cancel();
             if(!visible)dynamicIsland.ReleasePreview();
-            if(!visible){radial.CancelCapture();musicAccounts.CancelActive();musicOnline.Cancel();musicLibrary.SetVisible(false);musicFonts.Cancel();musicBackground.CancelActive();musicBackground.SetVisible(false);}
+            if(!visible)radial.CancelCapture();
             if(visible && ready && !exiting) {PostCurrentState();updateNotifications.RetryPresentation();}
         });
         ConfigureServiceLifecycle();
-    }
-    MusicSessionOptions PlaybackOptions() {
-        auto value=MusicOptions(options,[this]{Wake();});
-        if (!options.verification && !value.createHost) {
-            auto runtime = SharedFoliaMusicRuntime(options.musicAccounts.root);
-            value.issuedSource = [runtime](std::string_view source) { return runtime->SourceAllowed(source); };
-        }
-        value.analysisActive=[this]{ return dynamicIsland.AnalysisActive(); };
-        if(!value.resolveSource && !value.resolveAudioSource)value.resolveAudioSource=[this](const auto& track,auto quality,const auto& cancelled){
-            return musicOnline.ResolveAudioSource(track,quality,cancelled);
-        };
-        if(!value.readOnlineLyrics)value.readOnlineLyrics=[this](const auto& track,const auto& cancelled){
-            return musicOnline.LoadLyrics(track,cancelled);
-        };
-        return value;
     }
     std::optional<std::vector<std::wstring>> NotesReply(std::wstring_view message) {
         if(!options.notesVisible)return {};
@@ -733,155 +574,6 @@ struct DesktopApplication::State {
     std::optional<std::wstring> RadialReply(ui::PageCommand command) {
         if(!options.radialVisible)return {};
         return radial.HandlePage(command);
-    }
-    MusicOnlineOptions OnlineOptions() {
-        auto value=options.musicOnline;
-        value.verification=options.verification;
-        if (!value.verification && !value.execute) value.runtime = SharedFoliaMusicRuntime(options.musicAccounts.root);
-        if(!value.acquire)value.acquire=[this](auto provider){return musicAccounts.AcquireCredentials(provider);};
-        if(!value.current)value.current=[this](const auto& lease){return musicAccounts.IsCurrent(lease);};
-        value.wake=[this]{Wake();};
-        value.play=[this](std::vector<music::Track> tracks,std::string id,std::string action){
-            if(action=="play")music.PlayTracks(std::move(tracks),std::move(id));
-            else music.EnqueueTracks(std::move(tracks),action=="insertNext");
-            Wake();
-        };
-        return value;
-    }
-    MusicLibraryWorkerOptions LibraryOptions() {
-        auto value=options.musicLibrary;
-        value.wake=[this]{Wake();};
-        return value;
-    }
-    MusicDesktopSessionOptions DesktopMusicOptions() {
-        auto value=options.musicDesktop;
-        value.verification=options.verification;
-        value.notify=[this](const auto& state){if(!exiting)Post(state);};
-        value.wake=[this]{Wake();};
-        value.create=[this]{CreateMusicDesktop();};
-        return value;
-    }
-    // The session number of another program's music in a music widget; Lume's
-    // own sessions count up from one.
-    static constexpr std::uint64_t kExternalMusicSession=0xFFFFFFFFFFFFFF00ull;
-    bool MusicWidgetOnDesktop()const{
-        if(musicDesktop.Enabled())return true;
-        for(const auto& extra:musicDesktopExtras)if(extra&&extra->Enabled())return true;
-        return false;
-    }
-    // What another player is playing, as the music widget's snapshot; nothing
-    // while Lume has a track of its own or no other player is active.
-    std::optional<music::MusicSnapshot> ExternalMusic(const music::MusicSnapshot& own){
-        if(own.current||options.verification||!MusicWidgetOnDesktop())return std::nullopt;
-        const auto media=systemMedia.Snapshot();
-        if(!media||!media->available||media->app.empty()||media->id.empty()||media->id.size()>128)return std::nullopt;
-        music::Track track;
-        track.id=media->id;track.title=Utf8(media->title);track.artist=Utf8(media->artist);track.artwork=media->artwork;
-        track.duration=std::isfinite(media->duration)&&media->duration>0?media->duration:0;
-        music::MusicSnapshot shown;
-        shown.session=kExternalMusicSession;shown.current=track;shown.queue={track};
-        shown.playing=media->playing;shown.status=media->playing?music::PlaybackStatus::Playing:music::PlaybackStatus::Paused;
-        shown.position=media->positionKnown&&std::isfinite(media->position)?std::max(0.0,media->position):0;
-        return shown;
-    }
-    void FeedMusicWidgets(const music::MusicSnapshot& own){
-        const auto other=ExternalMusic(own);
-        const auto& shown=other?*other:own;
-        musicDesktop.Update(shown,other.has_value());
-        for(auto& extra:musicDesktopExtras)if(extra&&extra->Enabled())extra->Update(shown,other.has_value());
-    }
-    // Once a second: another player's track, position and state are only
-    // learnt by asking. Lume's own playback arrives through DrainPendingWork.
-    inline static State* externalMusicOwner=nullptr;
-    static void CALLBACK ExternalMusicTick(HWND,UINT,UINT_PTR,DWORD){
-        auto* self=externalMusicOwner;
-        if(!self||self->exiting||self->appliedGameIdle||!self->MusicWidgetOnDesktop())return;
-        const auto own=self->music.Snapshot();
-        if(!own.current)self->FeedMusicWidgets(own);
-    }
-    void MusicDesktopCommand(const ui::MusicPageCommand& command){
-        if(command.session==kExternalMusicSession){
-            if(exiting)return;
-            // The widget shows another player: its buttons work that player.
-            if(command.action==ui::MusicAction::Toggle)systemMedia.Control(dynamic_island::Action::Toggle);
-            else if(command.action==ui::MusicAction::Previous)systemMedia.Control(dynamic_island::Action::Previous);
-            else if(command.action==ui::MusicAction::Next)systemMedia.Control(dynamic_island::Action::Next);
-            return;
-        }
-        const auto current=music.Snapshot();
-        if(exiting||command.session!=current.session||!current.current||command.id!=current.current->id)return;
-        musicCommands.push_back(command);Wake();
-    }
-    // The music widgets added with 新建音乐. Each keeps its own preferences in
-    // "<music widget path>.instance-<n>.json"; the page knows the first only.
-    std::string MusicDesktopExtraPath(std::size_t index)const{
-        return options.musicDesktop.path+".instance-"+std::to_string(index+1)+".json";
-    }
-    std::unique_ptr<MusicDesktopSession> MakeMusicDesktopExtra(std::size_t index){
-        auto value=DesktopMusicOptions();
-        value.path=MusicDesktopExtraPath(index);
-        value.mediaControls=false;
-        value.notify={};
-        auto session=std::make_unique<MusicDesktopSession>(appInstance,std::move(value),
-            [this](const ui::MusicPageCommand& command){MusicDesktopCommand(command);},[this]{Open(ManagerPage::MusicDesktop);});
-        session->SetMaterialSelectionHandler([this](NativeMaterialRequest request){DispatchNativeMaterial(std::move(request));});
-        return session;
-    }
-    void RestoreMusicDesktopExtras(){
-        if(options.musicDesktop.path.empty())return;
-        std::error_code error;
-        for(std::size_t index=0;index<musicDesktopExtras.size();++index){
-            if(musicDesktopExtras[index]){musicDesktopExtras[index]->Restore();continue;}
-            if(!std::filesystem::exists(std::filesystem::u8path(MusicDesktopExtraPath(index)),error))continue;
-            auto session=MakeMusicDesktopExtra(index);
-            session->Restore();
-            // A closed widget's file stays until its slot is reused.
-            if(session->Enabled()){session->Update(music.Snapshot());musicDesktopExtras[index]=std::move(session);}
-        }
-    }
-    void CreateMusicDesktop(){
-        if(exiting||options.musicDesktop.path.empty())return;
-        for(std::size_t index=0;index<musicDesktopExtras.size();++index){
-            if(musicDesktopExtras[index]&&musicDesktopExtras[index]->Enabled())continue;
-            // The free slot starts from the defaults: its file goes, with the
-            // backup the store would otherwise recover from.
-            musicDesktopExtras[index].reset();
-            std::error_code error;
-            const auto file=std::filesystem::u8path(MusicDesktopExtraPath(index));
-            const auto name=file.filename().wstring();
-            std::vector<std::filesystem::path> stale;
-            for(std::filesystem::directory_iterator entry(file.parent_path(),error),end;!error&&entry!=end;entry.increment(error))
-                if(entry->path().filename().wstring().rfind(name,0)==0)stale.push_back(entry->path());
-            for(const auto& path:stale)std::filesystem::remove_all(path,error);
-            auto session=MakeMusicDesktopExtra(index);
-            session->Restore();
-            session->HandleMessage(L"{\"version\":1,\"scope\":\"music-desktop\",\"action\":\"setEnabled\",\"value\":true}");
-            if(session->Enabled()){session->Update(music.Snapshot());musicDesktopExtras[index]=std::move(session);}
-            Wake();
-            return;
-        }
-    }
-    std::vector<std::string> SelectedFontFamilies() {
-        std::vector<std::string> result;
-        const auto current=nlohmann::json::parse(musicPreferences.State());
-        result.push_back(current.at("preferences").at("fontFamily").get<std::string>());
-        // Deletion must preserve both durable preference generations.
-        for(const auto& suffix:{std::string{},std::string{".bak"}}) {
-            const auto path=options.musicPreferencesPath+suffix;
-            if(options.musicPreferencesPath.empty())continue;
-            std::error_code statusError;
-            const auto status=std::filesystem::symlink_status(std::filesystem::u8path(path),statusError);
-            if(statusError==std::errc::no_such_file_or_directory)continue;
-            if(statusError || status.type()!=std::filesystem::file_type::regular)
-                throw std::runtime_error("font references unavailable");
-            std::string bytes;
-            if(!files.ReadBounded(path,music::kMusicPreferencesMaxBytes,bytes))throw std::runtime_error("font references unavailable");
-            const auto record=music::detail::ParseMusicPreferencesJson(bytes);
-            music::MusicPreferences value;
-            if(!music::DecodeMusicPreferences(record.at("preferences"),value))throw std::runtime_error("font references invalid");
-            result.push_back(value.fontFamily);
-        }
-        return result;
     }
     bool RequestUpdate(bool manual){
         if(exiting||!applicationSettings.RequestUpdateCheck(manual))return false;
@@ -919,7 +611,6 @@ struct DesktopApplication::State {
         };};
         // Registration is startup order. Priorities preserve the production
         // teardown order independently of how features are declared below.
-        lifecycle.Add({"wallpaper",150,start(wallpaper),stop(wallpaper),[this]{return wallpaper.HasWork();}});
         lifecycle.Add({"clock",290,start(clock),stop(clock),[this]{return clock->Running();}});
         lifecycle.Add({"calendar",280,start(calendar),stop(calendar),[this]{return calendar->Running();}});
         lifecycle.Add({"performance",250,start(performance),stop(performance),[this]{return performance.Handle()!=nullptr;}});
@@ -940,20 +631,10 @@ struct DesktopApplication::State {
             const bool english=applicationSettings.Preferences().language=="en";
             dynamicIsland.SetEnglish(english);TodoSheetWindow::SetEnglish(english);ControlCenterWindow::SetEnglish(english);dynamicIsland.Restore();
         },stop(dynamicIsland),[this]{return dynamicIsland.Running();}});
-        lifecycle.Add({"music-background",170,start(musicBackground),stop(musicBackground),[this]{return musicBackground.HasWork();}});
-        lifecycle.Add({"music-library",110,[this]{if(!options.musicLibrary.root.empty())musicLibrary.Restore();},stop(musicLibrary),[this]{return musicLibrary.HasWork();}});
-        lifecycle.Add({"music-desktop",70,[this]{if(!options.musicDesktop.path.empty()){musicDesktop.Restore();RestoreMusicDesktopExtras();}},
-            [this]{for(auto& extra:musicDesktopExtras)if(extra)extra->Shutdown();musicDesktop.Shutdown();return true;},[this]{return musicDesktop.Running();}});
         lifecycle.Add({"notes",60,[this]{if(options.notesVisible)notes.Restore();},stop(notes),[this]{return notes.Active();}});
         lifecycle.Add({"application-settings",142,start(applicationSettings),stop(applicationSettings),[this]{return applicationSettings.HasWork();}});
-        lifecycle.Add({"account",143,start(account),stop(account),[this]{return account.HasWork();}});
         lifecycle.Add({"diagnostic-jobs",10,{},stop(diagnosticJobs),{}});
         lifecycle.Add({"material-permission",20,{},[this]{materialPermission.Cancel();return true;},{}});
-        lifecycle.Add({"music-fonts",80,{},stop(musicFonts),{}});
-        lifecycle.Add({"music-save-queue",90,{},[this]{musicLibraryCoordinator.SaveQueue(music.Snapshot());return true;},{}});
-        lifecycle.Add({"music",100,{},stop(music),[this]{return music.HasWork();}});
-        lifecycle.Add({"music-online",120,{},stop(musicOnline),[this]{return musicOnline.HasWork();}});
-        lifecycle.Add({"music-accounts",130,{},stop(musicAccounts),[this]{return musicAccounts.HasWork();}});
         lifecycle.Add({"update-notifications",140,{},[this]{updateNotifications.Shutdown();applicationSettings.SetUpdateObserver({});return true;},[this]{return updateNotifications.HasWork();}});
         lifecycle.Add({"settings-flush",144,{},[this]{applicationSettings.FlushPreferences();glassSettings.Flush();return true;},{}});
         lifecycle.Add({"settings-join",160,{},[this]{applicationSettings.JoinShutdown();return true;},{}});
@@ -1019,7 +700,7 @@ struct DesktopApplication::State {
         auto modules=nlohmann::json::object();
         for(const auto& snapshot:{clock.State(),calendar.State(),performance.State(),spectrum.State(),pomodoro.State(),countdown.State(),moments.State(),
             almanac.State(),todayTodo.State(),weather.State(),organizer.State(),dock.State(),desktopIcons.State(),
-            taskbar.State(),minimize.State(),wallpaper.State(),applicationSettings.State()}) {
+            taskbar.State(),minimize.State(),applicationSettings.State()}) {
             const auto value=nlohmann::json::parse(Utf8(snapshot),nullptr,false);
             if(value.is_object())modules[value.value("type",std::string("unknown"))]=value;
         }
@@ -1183,17 +864,14 @@ struct DesktopApplication::State {
                 L"{\"version\":1,\"type\":\"navigate\",\"page\":\"radial\"}");
             radialShortcutSettings=false;return;
         }
-        if(page==ManagerPage::MusicDesktop) {
-            Post(L"{\"version\":1,\"type\":\"navigate\",\"page\":\"music\",\"section\":\"desktop\"}");return;
-        }
-        if(page==ManagerPage::ApplicationSettings||page==ManagerPage::Account||page==ManagerPage::About) {
-            const auto section=page==ManagerPage::About?L"about":page==ManagerPage::Account?L"user":
+        if(page==ManagerPage::ApplicationSettings||page==ManagerPage::About) {
+            const auto section=page==ManagerPage::About?L"about":
                 openDiagnosticsOnNext?(diagnostics::FeatureEnabled?L"diagnostics":L"support"):L"general";
             openDiagnosticsOnNext=false;
             Post(std::wstring(L"{\"version\":1,\"type\":\"navigate\",\"page\":\"applicationSettings\",\"section\":\"")+
                 section+L"\"}");return;
         }
-        const wchar_t* name=page==ManagerPage::TodayTodo?L"todayTodo":page==ManagerPage::Calendar?L"calendar":page==ManagerPage::Performance?L"performance":page==ManagerPage::Pomodoro?L"pomodoro":page==ManagerPage::Countdown?L"countdown":page==ManagerPage::Moments?L"moments":page==ManagerPage::Spectrum?L"spectrum":page==ManagerPage::Almanac?L"almanac":page==ManagerPage::Weather?L"weather":page==ManagerPage::Organizer?L"organizer":page==ManagerPage::Icons?L"icons":page==ManagerPage::Taskbar?L"taskbar":page==ManagerPage::MinimizeAnimation?L"minimize":page==ManagerPage::Music?L"music":page==ManagerPage::Dock?L"dock":L"clock";
+        const wchar_t* name=page==ManagerPage::TodayTodo?L"todayTodo":page==ManagerPage::Calendar?L"calendar":page==ManagerPage::Performance?L"performance":page==ManagerPage::Pomodoro?L"pomodoro":page==ManagerPage::Countdown?L"countdown":page==ManagerPage::Moments?L"moments":page==ManagerPage::Spectrum?L"spectrum":page==ManagerPage::Almanac?L"almanac":page==ManagerPage::Weather?L"weather":page==ManagerPage::Organizer?L"organizer":page==ManagerPage::Icons?L"icons":page==ManagerPage::Taskbar?L"taskbar":page==ManagerPage::MinimizeAnimation?L"minimize":page==ManagerPage::Dock?L"dock":L"clock";
         Post(std::wstring(L"{\"version\":1,\"type\":\"navigate\",\"page\":\"")+name+L"\"}");
     }
     void SetGamePreferences(const application_settings::Preferences& prefs) {
@@ -1203,7 +881,6 @@ struct DesktopApplication::State {
     bool ObserveGame(const window_layer::Context& state) {
         if(exiting)return false;
         const bool idle=gamePolicy.Observe(state,GetTickCount64());
-        wallpaper.SetGameIdle(idle);
         // Keep a manager visible on another screen usable. Only suspend a
         // covered manager, and wake it immediately on Alt+Tab.
         const HWND manager=window.Handle();
@@ -1223,23 +900,6 @@ struct DesktopApplication::State {
         if (!exiting) window.SetGameCovered(managerCovered);
         DrainMaterialCapturePermission();
         DrainReport();
-        while(!musicCommands.empty()) {
-            const auto command=musicCommands.front();musicCommands.pop_front();
-            if(const auto state=music.HandlePage(command))Post(*state);
-        }
-        if(const auto state=music.DrainNotification())Post(*state);
-        if(const auto state=musicAccounts.DrainNotification()){
-            Post(*state);musicOnline.AccountsChanged();
-        }
-        if(const auto state=musicOnline.DrainNotification())Post(*state);
-        musicLibraryCoordinator.Process(musicLibrary.Drain());
-        const auto snapshot=music.Snapshot();
-        if(!appliedGameIdle) {
-            FeedMusicWidgets(snapshot);
-            dynamicIsland.Update(islandMediaAdapter.Project(snapshot,dynamicIsland.Snapshot().enabled));
-        }
-        musicLibraryCoordinator.SaveQueue(snapshot);
-        for(const auto& state:musicBackground.Drain())Post(state);
     }
     void PostCurrentState(){
         if(!ready||exiting)return;
@@ -1262,18 +922,8 @@ struct DesktopApplication::State {
         Post(desktopIcons.State());
         Post(taskbar.State());
         if(options.minimizeVisible)Post(minimize.State());
-        const auto wallpaperState=wallpaper.State();
-        if(!wallpaperState.empty())Post(wallpaperState);
-        Post(musicBackground.State());
         Post(applicationSettings.State());
-        Post(account.State());
-        Post(account.WallpaperState());
-        Post(music.State());
-        Post(musicAccounts.State());
-        Post(musicDesktop.State());
         if(options.notesVisible)Post(notes.State());
-        if(!options.musicLibrary.root.empty())musicLibrary.Page();
-        if(!options.musicPreferencesPath.empty())Post(musicPreferences.State());
         ReminderStatus();
         PostDiagnosticsState();
     }
@@ -1350,9 +1000,6 @@ struct DesktopApplication::State {
     int Run(){
         if(ran)return 1;
         ran=true;thread=GetCurrentThreadId();MSG queue{};PeekMessageW(&queue,nullptr,WM_USER,WM_USER,PM_NOREMOVE);
-        externalMusicOwner=this;
-        const UINT_PTR externalMusicTimer=options.verification?0:SetTimer(nullptr,0,1000,&ExternalMusicTick);
-        struct StopExternalMusic{UINT_PTR timer;~StopExternalMusic(){if(timer)KillTimer(nullptr,timer);externalMusicOwner=nullptr;}} stopExternalMusic{externalMusicTimer};
         const auto initialized=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);if(FAILED(initialized))return 1;
         // Display permissions must be ready before any restored widget can show.
         lume::platform::windows::desktop_level::Watcher desktopLevel;
@@ -1376,7 +1023,7 @@ struct DesktopApplication::State {
         // Capture initial state only when the diagnostics feature is enabled.
         if constexpr(diagnostics::FeatureEnabled)for(const auto& snapshot:{clock.State(),calendar.State(),performance.State(),spectrum.State(),
             almanac.State(),todayTodo.State(),weather.State(),organizer.State(),dock.State(),desktopIcons.State(),
-            taskbar.State(),minimize.State(),wallpaper.State(),applicationSettings.State()})
+            taskbar.State(),minimize.State(),applicationSettings.State()})
             RecordDiagnosticMessage(Utf8(snapshot));
         updateNotifications.SetLanguage(applicationSettings.Preferences().language=="en");updateNotifications.Start();
         reminders.UpdateAppearance(Appearance());remindersStarted=true;reminders.Start();
@@ -1384,16 +1031,12 @@ struct DesktopApplication::State {
         // they were shown (late desktop at boot, wallpaper WorkerW, Explorer restart).
         ApplicationTray tray;
         const bool trayAvailable=tray.Create(instance,[this](TrayAction action){Tray(action);},
-            [this](const std::wstring& callback){if(!exiting){account.HandleCallback(callback);Open(ManagerPage::Account);}},
+            {},
             diagnostics::FeatureEnabled?std::function<void()>([this]{ObserveNativeEffects();}):std::function<void()>{});
         diagnosticTray=trayAvailable?&tray:nullptr;
         // The tray window lives on this UI thread: it answers the hang probe.
         if(trayAvailable&&!options.verification)lume::platform::windows::diag::StartHangWatch(tray.Window());
         if(trayAvailable&&!options.verification)StartDiagnosticJob(DiagnosticJob::StartupCheck,{});
-        if(!options.initialLoginCallback.empty()) {
-            account.HandleCallback(options.initialLoginCallback);
-            options.initialLoginCallback.clear();Open(ManagerPage::Account);
-        }
         int result=0;
         bool showManager=!options.startHidden||opening;
         do {
@@ -1401,17 +1044,7 @@ struct DesktopApplication::State {
                 opening=false;visible=true;ready=false;dock.Refresh();
                 window.SetInterfaceScale(applicationSettings.Preferences().interfaceScale);
                 result=window.Run(instance,[this](ui::PageCommand command){Dispatch(command);return std::wstring{};},options.verification,options.readyScript);
-                ui::MusicPageCommand closeMusic;
-                closeMusic.action=ui::MusicAction::Close;
-                music.HandlePage(closeMusic);
-                musicAccounts.CancelActive();
-                musicOnline.Cancel();
-                musicLibrary.SetVisible(false);
-                musicFonts.Cancel();musicBackground.CancelActive();musicBackground.SetVisible(false);
                 visible=false;ready=false;dynamicIsland.SetToolsVisible(false);dynamicIsland.ReleasePreview();radial.CancelCapture();calendar.ForEach([](CalendarSession& session){session.CancelEditor();});dock.Refresh();
-                ui::WallpaperPageCommand releasePreview;releasePreview.action=ui::WallpaperAction::EndPreview;
-                wallpaper.HandlePage(releasePreview);
-                account.HandleWallpaper({ui::WallpaperAction::EndStats});
             }
             // WebView Run consumes its own WM_QUIT and releases all COM ownership.
             // Retain this same native composition until its final widget closes.
@@ -1459,14 +1092,9 @@ struct DesktopApplication::State {
     RadialSession radial;
     DockSession dock;
     platform::windows::SystemMediaSession systemMedia;
-    ExternalLyrics externalLyrics;
     std::string dockCoverKey;
     std::shared_ptr<const platform::windows::WidgetBitmap> dockCover;
     DynamicIslandSession dynamicIsland;
-    lume::platform::windows::MusicCoverResolver islandCovers{[this]{Wake();}};
-    IslandMediaAdapter islandMediaAdapter{
-        [this](const music::Track& track){return islandCovers.Resolve(track);},
-        [this]{return music.CurrentLyrics();},LyricCuesOf};
     lume::platform::windows::TodoSheetWindow islandEditor;
     IslandTodoAdapter islandTodos{todos};
     // One protocol for every page that shows the shared to-do board.
@@ -1475,36 +1103,8 @@ struct DesktopApplication::State {
     TaskbarSession taskbar;
     MinimizeAnimationSession minimize;
     ApplicationSettingsSession applicationSettings;
-    WallpaperSession wallpaper;
-    MusicBackgroundSession musicBackground;
-    AccountSession account;
-    MusicSession music;
-    MusicProviderAccountSession musicAccounts;
-    MusicOnlineSession musicOnline;
-    MusicLibraryWorker musicLibrary;
-    HINSTANCE appInstance;
-    MusicDesktopSession musicDesktop;
-    std::array<std::unique_ptr<MusicDesktopSession>,15> musicDesktopExtras;
     NotesSession notes;
-    MusicLibraryCoordinator musicLibraryCoordinator{
-        !options.musicLibrary.root.empty(),
-        {
-            [this](bool visible){musicLibrary.SetVisible(visible);},
-            [this](std::size_t offset,std::size_t limit){return musicLibrary.Page(offset,limit);},
-            [this](std::string id){return musicLibrary.Remove(std::move(id));},
-            [this](std::string id,MusicLibraryPlaybackAction action){return musicLibrary.Play(std::move(id),action);},
-            [this](const music::MusicSnapshot& snapshot){return musicLibrary.SaveQueue(snapshot);}
-        },
-        {
-            [this]{return music.Snapshot().session;},
-            [this](const music::MusicSnapshot& snapshot){music.RestoreQueue(snapshot,true);},
-            [this](std::vector<music::Track> tracks,std::string id){music.PlayTracks(std::move(tracks),std::move(id),true);},
-            [this](std::vector<music::Track> tracks,bool insertNext){music.EnqueueTracks(std::move(tracks),insertNext,true);}
-        },[this](const std::wstring& state){Post(state);}};
-    MusicPreferencesSession musicPreferences;
-    MusicFontAssetSession musicFonts;
     UpdateNotificationSession updateNotifications;
-    std::deque<ui::MusicPageCommand> musicCommands;
     LocalReminderRuntime reminders;
     WebViewPageWindow window;
     std::optional<ManagerPage> navigation;
@@ -1579,7 +1179,6 @@ int RunDesktopApplication(HINSTANCE instance){
     // The macOS minimize animation is likewise set aside for now: no entry, not
     // started, its preferences kept.
     options.minimizeVisible=false;
-    options.initialLoginCallback=launch.callback;
     options.applicationSettings.preferencesPath=lume::platform::windows::GetApplicationSettingsPath();
     // The settings page only displays these; resolved here so the session stays
     // free of platform dependencies.
@@ -1595,7 +1194,6 @@ int RunDesktopApplication(HINSTANCE instance){
         options.glassSettingsPath=(std::filesystem::u8path(options.applicationSettings.preferencesPath).parent_path()/L"glass-settings.json").u8string();
     if(!options.applicationSettings.preferencesPath.empty())
         options.updateNotification.statePath=(std::filesystem::u8path(options.applicationSettings.preferencesPath).parent_path()/L"update-notification.json").u8string();
-    options.accountOptions.storageDirectory=lume::platform::windows::GetAccountRootPath();
     options.clockPreferencesPath=lume::platform::windows::GetUiPreferencesPath();
     options.calendarPreferencesPath=lume::platform::windows::GetCalendarPreferencesPath();
     options.performancePreferencesPath=lume::platform::windows::GetPerformancePreferencesPath();
@@ -1619,46 +1217,14 @@ int RunDesktopApplication(HINSTANCE instance){
     if(executableLength&&executableLength<executable.size()) {
         executable.resize(executableLength);
         options.taskbarPaths.payloadRoot=std::filesystem::path(executable).parent_path()/L"taskbar-runtime";
-        options.wallpaperOptions.executable=(std::filesystem::path(executable).parent_path()/L"wallpaper-runtime"/L"mpv.exe").wstring();
-        options.music.executable=(std::filesystem::path(executable).parent_path()/L"LumeMusicHost.exe").wstring();
     }
-    // 音符律动 melody analysis: whole-song decode and analysis on the session worker.
-    options.music.analyzeScore=[](const std::string& source,const std::function<bool()>& cancelled){
-        const auto audio=lume::music::DecodeScoreAudio(source,cancelled);
-        return audio.mono.empty()?lume::music::MelodyAnalysis{}:lume::music::AnalyzeMelody(audio.mono,audio.rate,cancelled);
-    };
     options.taskbarPaths.allowSystemEffects=true;
     options.minimizePreferencesPath=lume::platform::windows::GetMinimizePreferencesPath();
-    options.musicPreferencesPath=lume::platform::windows::GetMusicPreferencesPath();
-    if(!options.musicPreferencesPath.empty()) {
-        const auto directory=std::filesystem::u8path(options.musicPreferencesPath).parent_path();
-        options.musicLibrary.root=directory/L"music-library";
-        options.musicDesktop.path=(directory/L"music-widget.json").u8string();
+    if(!options.applicationSettings.dataDirectory.empty()) {
+        const auto directory=std::filesystem::u8path(options.applicationSettings.dataDirectory);
         options.notesPath=(directory/L"notes.json").u8string();
         options.notesWidgetPath=(directory/L"notes-widget.json").u8string();
     }
-    if(!options.musicPreferencesPath.empty())
-        options.musicAccounts.root=std::filesystem::u8path(options.musicPreferencesPath).parent_path()/L"music-accounts";
-    // Folia-style login self-check: name the broken link (DNS/IPv6/TLS/timeout/proxy).
-    options.musicAccounts.diagnoseHost=[](const std::string& host){
-        return lume::platform::windows::LoginVerdictToken(lume::platform::windows::DiagnoseLoginHost(host));
-    };
-    if(!options.musicPreferencesPath.empty())
-        options.musicFonts.root=std::filesystem::u8path(options.musicPreferencesPath).parent_path()/L"music-fonts";
-    options.musicBackground.root=lume::platform::windows::GetMusicBackgroundRootPath();
-    options.musicBackground.statePath=lume::platform::windows::GetMusicBackgroundPreferencesPath();
-    // The wallpaper folder is resolved once, before any window exists: an
-    // explicit choice from Settings wins, otherwise it follows the program.
-    std::string wallpaperDirectory;
-    if(!options.applicationSettings.preferencesPath.empty()){
-        lume::platform::windows::LocalSettingsFileStore settingsFile;
-        std::string bytes;
-        if(settingsFile.Read(options.applicationSettings.preferencesPath,bytes)){
-            const auto decoded=lume::application_settings::DecodePreferences(bytes);
-            if(decoded.error.empty())wallpaperDirectory=decoded.preferences.wallpaperDirectory;
-        }
-    }
-    options.wallpaperOptions.root=lume::platform::windows::GetWallpaperRootPath(wallpaperDirectory);
     int result=1;
     {lume::shell::DesktopApplication app(instance,std::move(options));result=app.Run();}
     lume::platform::windows::diag::Log("app","exited, code "+std::to_string(result));

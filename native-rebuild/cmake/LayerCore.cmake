@@ -51,33 +51,17 @@ add_library(lume-core STATIC
   core/widget/widget_service.cpp
   core/bridge/message_router.cpp
   core/webview/webview_host.cpp
-  core/wallpaper/wallpaper_service.cpp
-  core/wallpaper/playback_preferences.cpp
-  core/wallpaper/catalog.cpp
-  core/wallpaper/library.cpp
-  core/wallpaper/favorites.cpp
   core/ui/home_screen_model.cpp
   core/ui/page_bridge.cpp
   core/ui/page_lifecycle_protocol.cpp
   core/ui/webview_lifecycle.cpp
+  # webview_page_window.cpp parses wallpaper drop/command messages for every
+  # page window, so this protocol stays even though the wallpaper feature is gone.
   core/ui/wallpaper_page_protocol.cpp
   core/ui/original_window_layout.cpp
   core/clock/clock_controller.cpp
   core/ui/clock_page_state.cpp
   core/ui/calendar_page_state.cpp
-  core/music/music_model.cpp
-  core/music/music_library.cpp
-  core/music/music_cache.cpp
-  core/music/music_provider.cpp
-  core/music/melody_analysis.cpp
-  core/music/music_lyrics.cpp
-  core/music/music_online_lyrics.cpp
-  core/music/music_background.cpp
-  core/music/music_background_store.cpp
-  core/music/music_host_protocol.cpp
-  core/ui/music_page_protocol.cpp
-  core/ui/music_library_protocol.cpp
-  core/ui/music_background_protocol.cpp
 )
 target_include_directories(lume-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(lume-core PUBLIC cxx_std_17)

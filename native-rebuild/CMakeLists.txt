@@ -14,15 +14,25 @@ include(CTest)
 include(cmake/NativeWarnings.cmake)
 include(cmake/WebView2Sdk.cmake)
 
+# The trimmed build removes the account, wallpaper and music modules, and most
+# unit tests link them directly. Tests stay in the tree but are opt-in so a
+# plain configure does not try to build targets whose libraries are gone.
+option(LUME_BUILD_TESTS "Build unit tests (requires the untrimmed module set)" OFF)
+
 include(cmake/LayerCore.cmake)
 include(cmake/LayerPlatform.cmake)
 include(cmake/LayerSessions.cmake)
 include(cmake/LayerApps.cmake)
 
-add_subdirectory(tests/unit)
+if(LUME_BUILD_TESTS)
+  add_subdirectory(tests/unit)
+endif()
 
 # Packaging consumes exact target paths from this configuration. Never select
 # an acceptance executable by searching output directories for the first match.
+# Only meaningful when tests are built: $<TARGET_FILE:...> fails at configure
+# time for a target that does not exist.
+if(LUME_BUILD_TESTS)
 set(lume_acceptance_probe_targets
   lume-interface-scale-window-test
   lume-ui-integrity-test
@@ -104,3 +114,4 @@ endforeach()
 string(APPEND lume_acceptance_probe_json "\n}\n")
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/acceptance-probes-$<CONFIG>.json"
   CONTENT "${lume_acceptance_probe_json}")
+endif()
