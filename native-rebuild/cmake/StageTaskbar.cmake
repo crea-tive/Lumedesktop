@@ -5,7 +5,7 @@ set(payload_files
   LICENSE.md NOTICE.md SOURCE.md lume-taskbar-core.patch settings.json SHA256SUMS.txt
   MSVC-RUNTIME-LICENSE.docx MSVC-RUNTIME-SOURCES.md MSVC-RUNTIME-DEPENDENCIES.json
   FRAMEWORKS-SOURCES.md WINUI-LICENSE.txt)
-foreach(architecture x64 arm64)
+foreach(architecture x64)
   foreach(file LumeTaskbarCore.exe ExplorerHooks.dll ExplorerTAP.dll ProgramLog.dll Xaml.dll
                resources.pri Assets/SplashScreen.jpeg Assets/SplashScreen.scale-400.jpeg
                msvcp140.dll msvcp140_atomic_wait.dll vcruntime140.dll

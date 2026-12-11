@@ -108,11 +108,6 @@ target_include_directories(lume-desktop-service-lifecycle PUBLIC ${CMAKE_CURRENT
 target_compile_features(lume-desktop-service-lifecycle PUBLIC cxx_std_17)
 lume_enable_native_warnings(lume-desktop-service-lifecycle)
 
-add_library(lume-music-library-coordinator STATIC apps/shell/music_library_coordinator.cpp)
-target_include_directories(lume-music-library-coordinator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_features(lume-music-library-coordinator PUBLIC cxx_std_17)
-lume_enable_native_warnings(lume-music-library-coordinator)
-
 add_library(lume-diagnostic-report STATIC
   apps/shell/diagnostic_report.cpp apps/shell/self_check.cpp apps/shell/resource_snapshot.cpp)
 target_include_directories(lume-diagnostic-report PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -127,24 +122,13 @@ target_compile_definitions(lume-diagnostic-job-session PRIVATE UNICODE _UNICODE 
 target_link_libraries(lume-diagnostic-job-session PRIVATE lume-diagnostic-report user32)
 lume_enable_native_warnings(lume-diagnostic-job-session)
 
-add_library(lume-island-media-adapter STATIC apps/shell/island_media_adapter.cpp)
-target_include_directories(lume-island-media-adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(lume-island-media-adapter PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_compile_features(lume-island-media-adapter PUBLIC cxx_std_17)
-lume_enable_native_warnings(lume-island-media-adapter)
-
-add_library(lume-wallpaper-session STATIC apps/shell/wallpaper_session.cpp platform/windows/wallpaper/download.cpp)
-target_include_directories(lume-wallpaper-session PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(lume-wallpaper-session PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
-target_link_libraries(lume-wallpaper-session PUBLIC lume-platform-windows PRIVATE ole32 shell32 wtsapi32 dwmapi winhttp bcrypt crypt32)
-lume_enable_native_warnings(lume-wallpaper-session)
 target_include_directories(lume-desktop-application PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(lume-desktop-application PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(lume-desktop-application PUBLIC lume-calendar-session lume-today-todo-session lume-performance-session lume-pomodoro-session lume-countdown-session lume-moments-session lume-spectrum-session lume-almanac-session lume-weather-session lume-organizer-session lume-desktop-icons-session lume-taskbar-session lume-minimize-animation-session lume-wallpaper-session lume-native-clock lume-page-window lume-native-reminder lume-application-settings-session lume-update-notification-session PRIVATE shell32 ole32 bcrypt)
+target_link_libraries(lume-desktop-application PUBLIC lume-calendar-session lume-today-todo-session lume-performance-session lume-pomodoro-session lume-countdown-session lume-moments-session lume-spectrum-session lume-almanac-session lume-weather-session lume-organizer-session lume-desktop-icons-session lume-taskbar-session lume-minimize-animation-session lume-native-clock lume-page-window lume-native-reminder lume-application-settings-session lume-update-notification-session PRIVATE shell32 ole32 bcrypt)
 lume_enable_native_warnings(lume-desktop-application)
 target_link_libraries(lume-desktop-application PUBLIC lume-radial-session lume-dock-session)
 target_link_libraries(lume-desktop-application PUBLIC lume-dynamic-island)
 target_link_libraries(lume-desktop-application PRIVATE lume-material-permission-session)
-target_link_libraries(lume-desktop-application PRIVATE lume-diagnostic-job-session lume-island-media-adapter)
+target_link_libraries(lume-desktop-application PRIVATE lume-diagnostic-job-session)
 target_link_libraries(lume-desktop-application PRIVATE lume-desktop-service-lifecycle)
 target_link_libraries(lume-desktop-application PUBLIC lume-notes-session)

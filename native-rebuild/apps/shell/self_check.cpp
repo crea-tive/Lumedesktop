@@ -109,19 +109,11 @@ SelfCheck Runtime(const fs::path& install) {
 }
 
 SelfCheck Wallpaper(const fs::path& install) {
-    SelfCheck check{"wallpaper", CheckStatus::Ok, "动态壁纸播放器", "mpv 与解密插件齐全", {}};
-    std::vector<std::string> missing;
-    for (const auto* name : {L"wallpaper-runtime\\mpv.exe", L"wallpaper-runtime\\lume-mpv-stream.dll", L"wallpaper-runtime\\d3dcompiler_43.dll"}) {
-        std::error_code error;
-        if (!fs::is_regular_file(install / name, error)) missing.push_back(Utf8(name));
-    }
-    if (!missing.empty()) {
-        check.status = CheckStatus::Problem;
-        check.detail = "缺少";
-        for (const auto& item : missing) check.detail += " " + item;
-        check.fix = "安全软件可能拦截或删除了壁纸播放器：把 Lume 安装目录加入信任区后重新安装 Lume。";
-    }
-    return check;
+    // The dynamic wallpaper module is gone, so there is nothing to verify.
+    // Keeping the id out of the report entirely would change the self-check
+    // schema, so it reports as skipped instead.
+    (void)install;
+    return SelfCheck{"wallpaper", CheckStatus::Ok, "动态壁纸播放器", "该模块已移除", {}};
 }
 
 // Helper programs security software tends to quarantine: without
