@@ -6,6 +6,7 @@
 #include "platform/windows/windows_settings.h"
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <shobjidl.h>
 #include <propkey.h>
 #include <exdisp.h>
@@ -29,6 +30,13 @@ std::wstring KnownFolder(REFKNOWNFOLDERID id) {
 }
 bool EndsWithLnk(const std::wstring& path) {
     return path.size() > 4 && _wcsicmp(path.c_str() + path.size() - 4, L".lnk") == 0;
+}
+// The Start menu list mixes programs with documentation and web shortcuts; a
+// scheme prefix marks the latter, which a program search must not offer.
+bool StartsWithScheme(const std::wstring& name) {
+    const auto separator = name.find(L':');
+    if (separator == std::wstring::npos || separator < 2) return false;
+    return name.find_first_of(L"\\/") > separator;
 }
 std::wstring ImagePath(DWORD pid) {
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -221,6 +229,57 @@ std::vector<std::string> DesktopPaths() {
     return paths;
 }
 
+std::vector<std::pair<std::string, std::string>> StartMenuApps() {
+    std::vector<std::pair<std::string, std::string>> apps;
+    // The Start menu's Programs folders hold a .lnk per classic program, but
+    // packaged apps (Notepad, Paint, Calculator, Terminal, Settings) never get
+    // one: the shell lists them from package registration instead. shell:AppsFolder
+    // is the same union the Start menu and the system search read, and each item
+    // yields its launching name (an AppUserModelID, or a path for classic apps).
+    PIDLIST_ABSOLUTE folderId = nullptr;
+    if (FAILED(SHParseDisplayName(L"shell:AppsFolder", nullptr, &folderId, 0, nullptr)) || !folderId) return apps;
+    IShellFolder* folder = nullptr;
+    const auto released = [&] { CoTaskMemFree(folderId); };
+    if (FAILED(SHGetDesktopFolder(&folder))) { released(); return apps; }
+    IShellFolder* appsFolder = nullptr;
+    if (FAILED(folder->BindToObject(folderId, nullptr, IID_PPV_ARGS(&appsFolder)))) {
+        folder->Release();
+        released();
+        return apps;
+    }
+    IEnumIDList* items = nullptr;
+    if (SUCCEEDED(appsFolder->EnumObjects(nullptr, SHCONTF_FOLDERS | SHCONTF_NONFOLDERS, &items)) && items) {
+        ITEMIDLIST* raw = nullptr;
+        while (items->Next(1, &raw, nullptr) == S_OK && raw) {
+            // Bind the row before reading it: these rows answer GetDisplayName
+            // through the item, while SHGetNameFromIDList rejects them.
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(SHCreateItemWithParent(nullptr, appsFolder, raw, IID_PPV_ARGS(&item))) && item) {
+                PWSTR launched = nullptr;
+                PWSTR shown = nullptr;
+                // The launching name is what the Start menu hands the shell: an
+                // AppUserModelID for packaged apps, a path for classic programs.
+                // The listing also carries documentation shortcuts and web links;
+                // those are not programs, so they never join a search.
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &launched)) && launched &&
+                    SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &shown)) && shown && *shown &&
+                    !StartsWithScheme(launched))
+                    apps.emplace_back(OrganizerUtf8(launched), OrganizerUtf8(shown));
+                CoTaskMemFree(launched);
+                CoTaskMemFree(shown);
+                item->Release();
+            }
+            CoTaskMemFree(raw);
+        }
+    }
+    if (items) items->Release();
+    appsFolder->Release();
+    folder->Release();
+    released();
+    std::sort(apps.begin(), apps.end(), [](const auto& left, const auto& right) { return left.second < right.second; });
+    return apps;
+}
+
 std::string ShortcutTarget(const std::string& path) {
     const auto wide = OrganizerWide(path);
     if (!EndsWithLnk(wide)) return path;
@@ -247,6 +306,80 @@ std::string ShortcutTarget(const std::string& path) {
         }
         link->Release();
     }
+    return result;
+}
+
+bool IsAppUserModelId(const std::string& name) {
+    // Packaged apps name themselves "<PackageFamilyName>!<ApplicationId>"; a
+    // path never contains a '!' after its last separator.
+    const auto wide = OrganizerWide(name);
+    const auto bang = wide.find(L'!');
+    if (bang == std::wstring::npos || bang == 0 || bang + 1 == wide.size()) return false;
+    return wide.find_first_of(L"\\/") == std::wstring::npos || wide.find_first_of(L"\\/") > bang;
+}
+
+bool ActivatePackagedApp(const std::string& appUserModelId) {
+    if (!IsAppUserModelId(appUserModelId)) return false;
+    const auto wide = OrganizerWide(appUserModelId);
+    const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    // RPC_E_CHANGED_MODE means another apartment already owns this thread; the
+    // activation below still works, so only a hard failure stops us.
+    struct Apartment {
+        HRESULT result;
+        ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
+    } lease{apartment};
+    if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) return false;
+    IApplicationActivationManager* manager = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER,
+            IID_PPV_ARGS(&manager))) || !manager) return false;
+    DWORD process = 0;
+    const auto activated = manager->ActivateApplication(wide.c_str(), nullptr, AO_NONE, &process);
+    manager->Release();
+    return SUCCEEDED(activated);
+}
+
+std::shared_ptr<const WidgetBitmap> ReadPackagedAppIcon(const std::string& appUserModelId, unsigned pixelSize) {
+    if (!IsAppUserModelId(appUserModelId) || pixelSize == 0) return nullptr;
+    std::wstring parse = L"shell:AppsFolder\\";
+    parse += OrganizerWide(appUserModelId);
+    PIDLIST_ABSOLUTE id = nullptr;
+    if (FAILED(SHParseDisplayName(parse.c_str(), nullptr, &id, 0, nullptr)) || !id) return nullptr;
+    std::shared_ptr<WidgetBitmap> result;
+    IShellItem* item = nullptr;
+    if (SUCCEEDED(SHCreateItemFromIDList(id, IID_PPV_ARGS(&item))) && item) {
+        IShellItemImageFactory* factory = nullptr;
+        if (SUCCEEDED(item->QueryInterface(IID_PPV_ARGS(&factory))) && factory) {
+            // The shell renders packaged apps' logos from the package manifest;
+            // the tile bitmap is already premultiplied BGRA at the asked size.
+            SIZE size{static_cast<LONG>(pixelSize), static_cast<LONG>(pixelSize)};
+            HBITMAP bitmap = nullptr;
+            if (SUCCEEDED(factory->GetImage(size, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &bitmap)) && bitmap) {
+                BITMAP header{};
+                if (GetObjectW(bitmap, sizeof(header), &header) && header.bmWidth > 0 && header.bmHeight > 0) {
+                    BITMAPINFO info{};
+                    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+                    info.bmiHeader.biWidth = header.bmWidth;
+                    info.bmiHeader.biHeight = -header.bmHeight;  // top-down
+                    info.bmiHeader.biPlanes = 1;
+                    info.bmiHeader.biBitCount = 32;
+                    info.bmiHeader.biCompression = BI_RGB;
+                    auto pixels = std::make_shared<WidgetBitmap>();
+                    pixels->width = static_cast<unsigned>(header.bmWidth);
+                    pixels->height = static_cast<unsigned>(header.bmHeight);
+                    pixels->pixels.resize(static_cast<std::size_t>(header.bmWidth) * static_cast<std::size_t>(header.bmHeight));
+                    const HDC screen = GetDC(nullptr);
+                    const int rows = screen ? GetDIBits(screen, bitmap, 0, static_cast<UINT>(header.bmHeight), pixels->pixels.data(),
+                            &info, DIB_RGB_COLORS) : 0;
+                    if (screen) ReleaseDC(nullptr, screen);
+                    if (rows == header.bmHeight) result = std::move(pixels);
+                }
+                DeleteObject(bitmap);
+            }
+            factory->Release();
+        }
+        item->Release();
+    }
+    CoTaskMemFree(id);
     return result;
 }
 

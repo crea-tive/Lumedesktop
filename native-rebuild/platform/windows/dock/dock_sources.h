@@ -1,7 +1,10 @@
 #pragma once
 #include "core/dock/dock_model.h"
+#include "platform/windows/widget_ui/widget_canvas.h"
 #include <windows.h>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace lume::platform::windows::dock_sources {
@@ -12,6 +15,19 @@ bool IsWindowsSettings(const std::string& path);
 // Files and folders on the user and public desktops, excluding hidden and
 // system entries such as desktop.ini. Paths are normalized UTF-8.
 std::vector<std::string> DesktopPaths();
+// The programs the Start menu lists, in display-name order: packaged apps
+// (Notepad, Calculator, Settings) and classic programs alike. Each returns the
+// launching name the shell expects first and its display name second; the name
+// is an AppUserModelID for packaged apps and a path otherwise.
+std::vector<std::pair<std::string, std::string>> StartMenuApps();
+// True when `name` is a packaged app's AppUserModelID rather than a path.
+bool IsAppUserModelId(const std::string& name);
+// Starts a packaged app by AppUserModelID. Returns false when the name is not
+// one, so callers can fall back to opening it as a path.
+bool ActivatePackagedApp(const std::string& appUserModelId);
+// A packaged app's logo, rendered by the shell from its package manifest.
+// Returns null for anything that is not an AppUserModelID or has no image.
+std::shared_ptr<const WidgetBitmap> ReadPackagedAppIcon(const std::string& appUserModelId, unsigned pixelSize);
 // The program a shortcut starts, or the path itself for anything else.
 std::string ShortcutTarget(const std::string& path);
 // Programs with a taskbar-style window (visible, unowned, not a tool window,

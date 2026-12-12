@@ -147,6 +147,9 @@ struct DockSession::Impl {
     std::string lumePath;
     std::string collectionId;
     std::string popupId;
+    // Start menu shortcuts, scanned once: they only join the launchpad search.
+    std::vector<dock::Entry> appEntries;
+    bool appsLoaded = false;
     bool stopped = false, applying = false, ready = false, gameIdle = false;
     HWND helper = nullptr;
     HWINEVENTHOOK hook = nullptr, minimizeHook = nullptr;
@@ -164,7 +167,15 @@ struct DockSession::Impl {
         return prefs.transparent ? M::None : prefs.frosted ? M::Frosted : M::Liquid;
     }
     unsigned iconPixels = 0;
-    OrganizerIconCache icons;
+    OrganizerIconCache icons{
+        // Packaged apps are named by AppUserModelID, which is not a file the
+        // default extractor can read, so their logos come from the shell.
+        [](const std::wstring& path, const std::atomic_bool& cancelled, unsigned pixelSize)
+            -> std::shared_ptr<const WidgetBitmap> {
+            if (!cancelled && dock_sources::IsAppUserModelId(OrganizerUtf8(path)))
+                return dock_sources::ReadPackagedAppIcon(OrganizerUtf8(path), pixelSize);
+            return ReadOrganizerIcon(path, cancelled, pixelSize);
+        }};
     std::shared_ptr<std::atomic_bool> iconNotificationPending=std::make_shared<std::atomic_bool>(false);
     std::vector<std::unique_ptr<DockWindow>> docks;
     std::vector<DisplayMonitor> screens, projected;
@@ -264,7 +275,19 @@ struct DockSession::Impl {
                   return dock::LaunchpadItems(dock_sources::DesktopPaths(), prefs.added, prefs.order, pathKey,
                                               searchKey, prefs.collections, prefs.removed);
               },
-              [this](const std::vector<dock::Entry>& all, const std::string& query) { return dock::Filter(all, query, searchKey); },
+              [this](const std::vector<dock::Entry>& all, const std::string& query) {
+                  auto result = dock::Filter(all, query, searchKey);
+                  // Installed programs join only a search; the grid itself stays desktop-only.
+                  // Whitespace alone is not a search: dock::Filter would return every app.
+                  if (query.find_first_not_of(" \t\r\n") != std::string::npos && collectionId.empty()) {
+                      std::set<std::string> named;
+                      for (const auto& entry : result) named.insert(searchKey(entry.name));
+                      // A desktop shortcut and its Start menu twin are one program.
+                      for (const auto& entry : dock::Filter(AppEntries(), query, searchKey))
+                          if (named.insert(searchKey(entry.name)).second) result.push_back(entry);
+                  }
+                  return result;
+              },
               [this](const std::string& path) { return icons.Find(OrganizerWide(path)); },
               [this](const dock::Entry& entry) { OpenEntry(entry); },
               [this](const dock::Entry& entry, POINT point) { EntryMenu(entry, point); },
@@ -508,6 +531,14 @@ struct DockSession::Impl {
         const auto& path = item.kind == dock::Kind::Lume ? lumePath : item.path;
         return path.empty() ? nullptr : icons.Find(OrganizerWide(path));
     }
+    // The Start menu's program list is read once: enumerating the shell folder
+    // per keystroke would stall the search field.
+    const std::vector<dock::Entry>& AppEntries() {
+        if (appsLoaded) return appEntries;
+        appsLoaded = true;
+        for (const auto& [name, display] : dock_sources::StartMenuApps()) appEntries.push_back({name, display});
+        return appEntries;
+    }
     void UpdateIcons() {
         if (!helper) return;
         std::vector<std::wstring> paths;
@@ -523,6 +554,9 @@ struct DockSession::Impl {
         for (const auto& entry : dock::LaunchpadItems(dock_sources::DesktopPaths(), prefs.added, prefs.order, pathKey, searchKey,
                                                       {}, prefs.removed))
                 paths.push_back(OrganizerWide(entry.path));
+        // Applications are searched only, so they load last and yield the icon
+        // budget to the Dock and the grid above.
+        for (const auto& entry : AppEntries()) paths.push_back(OrganizerWide(entry.path));
         unsigned dpi = 96;
         for (std::size_t slot = 0; slot < projected.size(); ++slot)
             dpi = std::max(dpi, GetDpiForWindow(docks[slot]->Handle()));
@@ -1150,7 +1184,10 @@ struct DockSession::Impl {
     }
     void OpenEntry(const dock::Entry& entry) {
         if (!entry.collection) {
-            OpenOrganizerTarget(OrganizerWide(entry.path));
+            // A program from the Start menu list is launched by its packaged
+            // identity, or by its path when it is a classic program.
+            if (!dock_sources::ActivatePackagedApp(entry.path))
+                OpenOrganizerTarget(OrganizerWide(entry.path));
             return;
         }
         if (const auto* collection = dock::FindCollection(prefs, entry.collectionId)) {
