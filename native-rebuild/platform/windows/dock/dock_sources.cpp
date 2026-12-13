@@ -551,12 +551,59 @@ bool ActivateProgram(const std::string& executable, bool animateActivation) {
     return BringForward(target, animateActivation);
 }
 
-bool CloseProgram(const std::string& executable) {
+bool CloseProgram(const std::string& executable, bool force) {
     const auto key = PathKey(executable);
-    bool closed = false;
+    if (key.empty()) return false;
+    // A window that ignores WM_CLOSE - an app that hides to the tray instead of
+    // quitting - leaves its process behind, so the caller learns whether the
+    // program actually ended rather than whether the request was posted.
+    std::vector<std::pair<HWND, DWORD>> targets;
+    std::set<DWORD> processes;
+    for (const auto& window : Windows()) {
+        if (window.key != key) continue;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(window.handle, &pid);
+        if (!pid || pid == GetCurrentProcessId()) continue;
+        targets.emplace_back(window.handle, pid);
+        processes.insert(pid);
+    }
+    if (targets.empty()) return false;
+    for (const auto& [window, pid] : targets) PostMessageW(window, WM_CLOSE, 0, 0);
+    // Give the program a moment to close its own windows before deciding it
+    // refused; a program that quits on WM_CLOSE must never be killed.
+    const auto ended = [&] {
+        for (const auto pid : processes)
+            if (HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid)) {
+                const bool alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+                CloseHandle(process);
+                if (alive) return false;
+            }
+        return true;
+    };
+    for (unsigned attempt = 0; attempt < 40; ++attempt) {
+        if (ended()) return true;
+        Sleep(50);
+    }
+    if (!force) return false;
+    // The user asked to end the task, which is what the shell offers for a
+    // program that will not close. Terminate every process behind that program.
+    bool terminated = false;
+    for (const auto pid : processes) {
+        if (HANDLE process = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid)) {
+            terminated = TerminateProcess(process, 0) != FALSE || terminated;
+            WaitForSingleObject(process, 2000);
+            CloseHandle(process);
+        }
+    }
+    return terminated;
+}
+
+bool ProgramRunning(const std::string& executable) {
+    const auto key = PathKey(executable);
+    if (key.empty()) return false;
     for (const auto& window : Windows())
-        if (window.key == key) closed = PostMessageW(window.handle, WM_CLOSE, 0, 0) != FALSE || closed;
-    return closed;
+        if (window.key == key) return true;
+    return false;
 }
 
 bool IsRecycleBin(const std::string& path) {

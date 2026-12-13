@@ -40,7 +40,13 @@ std::vector<dock::RunningApp> RunningApps();
 // minimized, and one with several windows cycles to the next. Returns false
 // when the program has no window (the caller starts it instead).
 bool ActivateProgram(const std::string& executable, bool animateActivation = false);
-bool CloseProgram(const std::string& executable);
+// Asks the program to close and reports whether it actually ended. A program
+// that hides to the tray instead of quitting leaves its process behind and
+// yields false, so the caller can offer to end the task; `force` terminates it
+// right away, which is what the shell does for a program that will not close.
+bool CloseProgram(const std::string& executable, bool force = false);
+// True while the program still has a taskbar window of its own.
+bool ProgramRunning(const std::string& executable);
 // Taskbar-style windows in first-seen order, each marked minimized or not.
 std::vector<dock::ProgramWindow> ProgramWindows();
 std::vector<dock::ProgramWindow> ProgramWindowsFor(const std::string& executable);

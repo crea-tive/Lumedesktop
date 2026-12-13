@@ -44,7 +44,7 @@ constexpr UINT_PTR SettleTimer = 0x7b2, PollTimer = 0x7b3, PrepareTimer = 0x7b4;
 constexpr int SummonHotkeyId = 0x7b6;
 // LumeWidgetMenu command codes for the Dock menus.
 enum Command : UINT {
-    Close = 1, CloseWindow = 24, NoMaterial = 7, Liquid = 8, Frosted = 9, Settings = 11,
+    Close = 1, CloseWindow = 24, EndTask = 28, NoMaterial = 7, Liquid = 8, Frosted = 9, Settings = 11,
     Pin = 20, Unpin = 21, Reveal = 22, RemoveAdded = 23, AddFiles = 30, AddFolders = 31,
     NewCollectionCommand = 40, RenameCollectionCommand = 40, DeleteCollectionCommand = 41,
     RemoveFromCollectionCommand = 42
@@ -150,6 +150,9 @@ struct DockSession::Impl {
     // Start menu shortcuts, scanned once: they only join the launchpad search.
     std::vector<dock::Entry> appEntries;
     bool appsLoaded = false;
+    // Programs that kept running after their own close, so their menu offers to
+    // end the task instead of repeating a request they already ignored.
+    std::set<std::string> CloseRefused;
     bool stopped = false, applying = false, ready = false, gameIdle = false;
     HWND helper = nullptr;
     HWINEVENTHOOK hook = nullptr, minimizeHook = nullptr;
@@ -1106,7 +1109,13 @@ struct DockSession::Impl {
                                                 item && !IsLumePath(item->path) &&
                                                     (item->kind == dock::Kind::Running ||
                                                      (item->kind == dock::Kind::Pinned && item->running)),
-                                                prefs.showStartMenu);
+                                                prefs.showStartMenu,
+                                                // Offer to end the task once the program ignored
+                                                // its own close.
+                                                item && CloseRefused.count(pathKey(
+                                                    item->kind == dock::Kind::Running ? item->path
+                                                    : !item->runningProgram.empty() ? item->runningProgram
+                                                    : !item->target.empty() ? item->target : item->path)) != 0);
         });
         if (stopped || !ready) return;
         if (RequestMenuMaterial(command)) return;
@@ -1143,12 +1152,25 @@ struct DockSession::Impl {
                 // A pinned program keeps Kind::Pinned while it runs, so the
                 // running marker - not the kind - decides whether it can close.
                 // Its target is the executable the shortcut starts.
-                if (item->kind == dock::Kind::Running) dock_sources::CloseProgram(item->path);
-                else if (item->kind == dock::Kind::Pinned && item->running) {
-                    const auto program = !item->runningProgram.empty() ? item->runningProgram
-                                        : !item->target.empty() ? item->target : item->path;
-                    dock_sources::CloseProgram(program);
+                const auto program = item->kind == dock::Kind::Running ? item->path
+                                    : !item->runningProgram.empty() ? item->runningProgram
+                                    : !item->target.empty() ? item->target : item->path;
+                if (item->kind == dock::Kind::Running || (item->kind == dock::Kind::Pinned && item->running)) {
+                    // A program that hides to the tray keeps running after its
+                    // own close, so remember it and offer to end the task.
+                    if (dock_sources::CloseProgram(program)) CloseRefused.erase(pathKey(program));
+                    else CloseRefused.insert(pathKey(program));
                 }
+            }
+            SetTimer(helper, SettleTimer, 600, nullptr);
+            break;
+        case EndTask:
+            if (item && !IsLumePath(item->path)) {
+                const auto program = item->kind == dock::Kind::Running ? item->path
+                                    : !item->runningProgram.empty() ? item->runningProgram
+                                    : !item->target.empty() ? item->target : item->path;
+                dock_sources::CloseProgram(program, true);
+                CloseRefused.erase(pathKey(program));
             }
             SetTimer(helper, SettleTimer, 600, nullptr);
             break;

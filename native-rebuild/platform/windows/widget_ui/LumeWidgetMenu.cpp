@@ -1085,7 +1085,7 @@ UINT LumeWidgetMenu::ShowNotes(HWND owner, POINT position, bool frosted, bool lo
 
 namespace {
 UINT DockPopup(HWND owner, POINT position, bool frosted, bool none, bool startPinned,
-               bool canPin, bool canRemove, bool canCloseWindow)
+               bool canPin, bool canRemove, bool canCloseWindow, bool canEndTask = false)
 {
     using M = LumeWidgetMenu;
     std::vector<MenuItem> items {
@@ -1101,6 +1101,9 @@ UINT DockPopup(HWND owner, POINT position, bool frosted, bool none, bool startPi
     items.push_back({L"", 0, MenuKind::Root, MenuIcon::None, true});
     items.push_back({L"打开设置", 11, MenuKind::Root, MenuIcon::Settings});
     if (canCloseWindow) items.push_back({L"关闭窗口", 24, MenuKind::Root, MenuIcon::Close});
+    // Offered after a close the program ignored, the way the shell offers to end
+    // a task that will not close on its own.
+    if (canEndTask) items.push_back({L"结束任务", 28, MenuKind::Root, MenuIcon::Close});
     if (canRemove) items.push_back({L"移除图标", 21, MenuKind::Root, MenuIcon::Close});
     items.push_back({L"关闭 Dock", 1, MenuKind::Root, MenuIcon::Close});
     return ShowPopup(owner, position, MenuKind::Root, 0, 0, 100, false, &items, MaterialMenu::Widget(frosted,none));
@@ -1125,10 +1128,11 @@ UINT LumeWidgetMenu::ShowIsland(HWND owner, POINT position, bool frosted, bool n
 }
 
 UINT LumeWidgetMenu::ShowDockItem(HWND owner, POINT position, bool pinned, bool removable,
-                                  bool inCollection, bool dockActions, bool frosted, bool none, bool runningItem, bool startPinned)
+                                  bool inCollection, bool dockActions, bool frosted, bool none, bool runningItem, bool startPinned,
+                                  bool refusedClose)
 {
     if (dockActions)
-        return DockPopup(owner, position, frosted, none, startPinned, !pinned, pinned, runningItem);
+        return DockPopup(owner, position, frosted, none, startPinned, !pinned, pinned, runningItem, refusedClose);
     std::vector<MenuItem> items;
     if (!pinned)
         items.push_back({ L"固定到 Dock", 20, MenuKind::Root, MenuIcon::Pin });
