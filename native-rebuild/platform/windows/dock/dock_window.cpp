@@ -646,6 +646,14 @@ struct DockWindow::Impl {
     float BarCornerRadius() const {
         return std::min(widget_corner::Resolve(glass_scope::Dock, static_cast<float>(CornerRadius)), BarHeight / 2.f);
     }
+    // A device loss - a fullscreen program closing, a display mode change -
+    // leaves the cached layered surfaces unusable. Dropping them makes the next
+    // attempt build fresh ones; the canvas takes its resources per Begin, so
+    // nothing else needs resetting.
+    void DropSurfaces() {
+        iconSurface.Release();
+        barSurface.Release();
+    }
     bool Paint() {
         if (!icons || !visible || !iconCanvas) return false;
         if (look.reflection) {
@@ -653,6 +661,7 @@ struct DockWindow::Impl {
                 it = it->second.first.expired() ? mirrors.erase(it) : std::next(it);
         }
         if (!iconCanvas->Begin(Vertical() ? SurfaceDepth : overlayWidth, Vertical() ? overlayWidth : SurfaceDepth, dpi)) {
+            DropSurfaces();
             visible = false; return false;
         }
         // A near-transparent body over the bar keeps it hit-testable; the
@@ -662,7 +671,7 @@ struct DockWindow::Impl {
         const auto barRect = ScreenRect(body);
         const POINT barOrigin{barRect.left, barRect.top};
         const SIZE barSize{std::lround(Px(body.width)), std::lround(Px(body.height))};
-        if (!barSurface.Compose(bar, barOrigin, barSize)) { visible = false; return false; }
+        if (!barSurface.Compose(bar, barOrigin, barSize)) { DropSurfaces(); visible = false; return false; }
         UpdateThumbnails(barOrigin);
         std::size_t labelled = None;
         for (const auto i : order) {
@@ -673,7 +682,7 @@ struct DockWindow::Impl {
         if (labelled != None && previewIndex == None) DrawLabel(labelled);
         if (dragged != None) PaintGhost();
         if (!iconCanvas->Finish(iconBitmap) || !iconSurface.Present(icons, iconBitmap, &overlayOrigin)) {
-            visible = false;
+            DropSurfaces(); visible = false;
             return false;
         }
         PublishSlots();
@@ -1619,13 +1628,19 @@ struct DockWindow::Impl {
                     return message == WM_DPICHANGED ? 0 : DefWindowProcW(hwnd, message, w, l);
                 }
                 self->Layout();
+                // A display transition - a fullscreen program closing, a mode
+                // change - can leave the device surface unusable for a moment.
+                // Report the Dock as not visible so the session's refresh paints
+                // it again, instead of trusting a window that failed to render.
                 if (self->Paint()) self->RestackVisible();
+                else self->visible = false;
             }
             return message == WM_DPICHANGED ? 0 : DefWindowProcW(hwnd, message, w, l);
         case WM_SETTINGCHANGE:
             if (w == SPI_SETWORKAREA && self->visible) {
                 if (!self->Position()) { self->visible = false; break; }
                 if (self->Paint()) self->RestackVisible();
+                else self->visible = false;
             }
             break;
         }
