@@ -168,11 +168,11 @@ struct DockSession::Impl {
     }
     unsigned iconPixels = 0;
     OrganizerIconCache icons{
-        // Packaged apps are named by AppUserModelID, which is not a file the
-        // default extractor can read, so their logos come from the shell.
+        // A program the Start menu lists without a file path has no bitmap the
+        // default extractor can read, so its logo comes from the shell instead.
         [](const std::wstring& path, const std::atomic_bool& cancelled, unsigned pixelSize)
             -> std::shared_ptr<const WidgetBitmap> {
-            if (!cancelled && dock_sources::IsAppUserModelId(OrganizerUtf8(path)))
+            if (!cancelled && dock_sources::IsShortcutIdentity(OrganizerUtf8(path)))
                 return dock_sources::ReadPackagedAppIcon(OrganizerUtf8(path), pixelSize);
             return ReadOrganizerIcon(path, cancelled, pixelSize);
         }};

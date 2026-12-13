@@ -14,6 +14,7 @@
 #include <wrl/client.h>
 #include <dwmapi.h>
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -338,8 +339,27 @@ bool ActivatePackagedApp(const std::string& appUserModelId) {
     return SUCCEEDED(activated);
 }
 
+bool IsShortcutIdentity(const std::string& name) {
+    // A program the Start menu lists without a file path: a packaged app's
+    // "<PackageFamilyName>!<ApplicationId>", a shell item's "{GUID}\relative",
+    // or an alias such as "Chrome". A drive-rooted path is a real file instead.
+    if (name.empty() || name.size() > 32767) return false;
+    if (name.size() >= 3 && std::isalpha(static_cast<unsigned char>(name[0])) && name[1] == ':' &&
+        (name[2] == '\\' || name[2] == '/'))
+        return false;
+    return true;
+}
+
 std::shared_ptr<const WidgetBitmap> ReadPackagedAppIcon(const std::string& appUserModelId, unsigned pixelSize) {
-    if (!IsAppUserModelId(appUserModelId) || pixelSize == 0) return nullptr;
+    if (!IsShortcutIdentity(appUserModelId) || pixelSize == 0) return nullptr;
+    // The shell calls below are COM: this runs on the icon cache's own worker,
+    // which has no apartment of its own yet.
+    const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    struct Apartment {
+        HRESULT result;
+        ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
+    } lease{apartment};
+    if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) return nullptr;
     std::wstring parse = L"shell:AppsFolder\\";
     parse += OrganizerWide(appUserModelId);
     PIDLIST_ABSOLUTE id = nullptr;

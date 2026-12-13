@@ -15,9 +15,11 @@ namespace lume::platform::windows {
 namespace {
 std::atomic_uint workers{0};
 bool Local(const std::wstring& path){
-    return path.size()>=3&&path.size()<=32767&&
-        ((path[0]>=L'A'&&path[0]<=L'Z')||(path[0]>=L'a'&&path[0]<=L'z'))&&
-        path[1]==L':'&&(path[2]==L'\\'||path[2]==L'/')&&path.find(L'\0')==std::wstring::npos;
+    // The Start menu names a program either by a drive-rooted file path or, with
+    // no file at all, by a shell identity: a packaged app's AppUserModelID, a
+    // "{GUID}\relative" item, or an alias such as "Chrome". Both yield real
+    // icons, so only a malformed string is refused.
+    return !path.empty()&&path.size()<=32767&&path.find(L'\0')==std::wstring::npos;
 }
 }
 unsigned OrganizerIconPixelsForDpi(unsigned dpi){

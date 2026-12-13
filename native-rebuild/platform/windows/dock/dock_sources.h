@@ -22,6 +22,9 @@ std::vector<std::string> DesktopPaths();
 std::vector<std::pair<std::string, std::string>> StartMenuApps();
 // True when `name` is a packaged app's AppUserModelID rather than a path.
 bool IsAppUserModelId(const std::string& name);
+// True when `name` names a program the Start menu lists without a file path: an
+// AppUserModelID, a "{GUID}\relative" shell item, or a dotted identity.
+bool IsShortcutIdentity(const std::string& name);
 // Starts a packaged app by AppUserModelID. Returns false when the name is not
 // one, so callers can fall back to opening it as a path.
 bool ActivatePackagedApp(const std::string& appUserModelId);
