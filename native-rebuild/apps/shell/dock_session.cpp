@@ -7,6 +7,7 @@
 #include "platform/windows/shell_location.h"
 #include "platform/windows/dock/dock_window.h"
 #include "platform/windows/dock/launchpad_window.h"
+#include "platform/windows/lume_window_ids.h"
 #include "platform/windows/local_settings_file_store.h"
 #include "platform/windows/organizer/organizer_icon_client.h"
 #include "platform/windows/organizer/organizer_icons.h"
@@ -739,9 +740,18 @@ struct DockSession::Impl {
         // The icon window includes transparent room for enlarged icons. Use
         // the actual hit so a click through this area dismisses the Dock.
         const HWND hit = GetAncestor(WindowFromPoint(point), GA_ROOT);
-        return hit && (docks[summonedSlot]->OwnsInputWindow(hit) ||
-                       hit == launchpad.Handle() || hit == launchpad.SearchHandle() ||
-                       hit == collectionPopup.Handle() || hit == controlCenter.Handle());
+        if (!hit) return false;
+        if (docks[summonedSlot]->OwnsInputWindow(hit) ||
+            hit == launchpad.Handle() || hit == launchpad.SearchHandle() ||
+            hit == collectionPopup.Handle() || hit == controlCenter.Handle())
+            return true;
+        // A right-click opens the item menu before this hook sees the click, so
+        // the point already belongs to the menu. Without this the Dock would
+        // treat its own menu as an outside click and withdraw, taking the menu
+        // with it - which is what a summoned Dock did.
+        wchar_t name[64]{};
+        if (!GetClassNameW(hit, name, ARRAYSIZE(name))) return false;
+        return wcscmp(name, window_ids::WidgetMenuClass) == 0;
     }
     static LRESULT CALLBACK SummonMouse(int code, WPARAM message, LPARAM data) {
         auto* self = current;
