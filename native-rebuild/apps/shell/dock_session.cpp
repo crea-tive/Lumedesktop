@@ -1101,7 +1101,11 @@ struct DockSession::Impl {
             if (!itemMenu) return LumeWidgetMenu::ShowDock(ActiveDock().Handle(), point, prefs.frosted, prefs.transparent, prefs.showStartMenu);
             return LumeWidgetMenu::ShowDockItem(ActiveDock().Handle(), point, onDock, false, false,
                                                 true, prefs.frosted, prefs.transparent,
-                                                item->kind == dock::Kind::Running && !IsLumePath(item->path),
+                                                // A pinned program keeps Kind::Pinned while it
+                                                // runs, so its running marker offers the close.
+                                                item && !IsLumePath(item->path) &&
+                                                    (item->kind == dock::Kind::Running ||
+                                                     (item->kind == dock::Kind::Pinned && item->running)),
                                                 prefs.showStartMenu);
         });
         if (stopped || !ready) return;
@@ -1135,7 +1139,17 @@ struct DockSession::Impl {
             }
             break;
         case CloseWindow:
-            if (item && item->kind == dock::Kind::Running && !IsLumePath(item->path)) dock_sources::CloseProgram(item->path);
+            if (item && !IsLumePath(item->path)) {
+                // A pinned program keeps Kind::Pinned while it runs, so the
+                // running marker - not the kind - decides whether it can close.
+                // Its target is the executable the shortcut starts.
+                if (item->kind == dock::Kind::Running) dock_sources::CloseProgram(item->path);
+                else if (item->kind == dock::Kind::Pinned && item->running) {
+                    const auto program = !item->runningProgram.empty() ? item->runningProgram
+                                        : !item->target.empty() ? item->target : item->path;
+                    dock_sources::CloseProgram(program);
+                }
+            }
             SetTimer(helper, SettleTimer, 600, nullptr);
             break;
         case Liquid: next.frosted = false; next.transparent = false; Update(next); break;
