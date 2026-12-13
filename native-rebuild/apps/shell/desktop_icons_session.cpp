@@ -2,6 +2,8 @@
 #include "platform/windows/local_settings_file_store.h"
 #include "vendor/nlohmann/json.hpp"
 #include <atomic>
+#include <filesystem>
+#include <fstream>
 
 namespace lume::shell {
 using namespace platform::windows;
@@ -18,12 +20,63 @@ const char* ErrorName(DesktopIconsError error) {
     }
     return "runtime";
 }
+// The session writes this while it runs and removes it on a clean shutdown, so
+// its presence at startup means the previous run never got that far.
+std::filesystem::path SettingsFolder(const std::string& path) {
+    // Paths reach this program as UTF-8; constructing a filesystem::path from a
+    // narrow string would read them as ANSI and mangle a non-ASCII user name.
+    auto folder = std::filesystem::u8path(path).parent_path();
+    if (!folder.empty()) return folder;
+    // This session is built before the application fills in its options, so the
+    // configured path is not available yet. The folder is fixed by the platform.
+    if (const wchar_t* local = _wgetenv(L"LOCALAPPDATA")) return std::filesystem::path(local) / L"Lume";
+    return {};
+}
+std::filesystem::path RunMarker(const std::filesystem::path& folder) {
+    return folder / "desktop-icons.running";
+}
+bool WasKilled(const std::filesystem::path& folder) {
+    if (folder.empty()) return false;
+    std::error_code error;
+    return std::filesystem::exists(RunMarker(folder), error) && !error;
+}
 }
 struct DesktopIconsSession::Impl {
     Impl(HINSTANCE instance, std::string path, Notify notify, settings::IFileStore* files,
          DesktopIconsRuntime::Discover discover)
         : path(std::move(path)), notify(std::move(notify)), store(files ? *files : localFiles),
           loaded(store.Load(this->path)), preferences(loaded.value), runtime(std::move(discover)) {
+        // The owning application builds this session before it fills in the
+        // options, so the path arrives empty and is resolved here instead. The
+        // stored preferences are then read again from the real path.
+        if (this->path.empty()) {
+            const auto folder = SettingsFolder({});
+            if (!folder.empty()) this->path = (folder / "desktop-icons-preferences.json").u8string();
+            if (this->path.empty()) this->path = GetDesktopIconsPreferencesPath();
+            if (!this->path.empty()) {
+                loaded = store.Load(this->path);
+                preferences = loaded.value;
+            }
+        }
+        // A hidden desktop is applied to Explorer's window, which outlives this
+        // process. If the previous run ended without restoring - killed, or
+        // crashed - that hidden window is still there while the state on disk
+        // still says the user wants it hidden. Restarting would either hide a
+        // desktop the user can already see or keep a hidden one hidden, so the
+        // earlier intent is dropped and the icons are left alone.
+        const auto folder = SettingsFolder(path);
+        if (WasKilled(folder) && !folder.empty()) {
+            // The configured path is not available this early, so the file is
+            // named here rather than trusted from the options.
+            const auto settings = (folder / "desktop-icons-preferences.json").u8string();
+            const auto stored = store.Load(settings);
+            if (stored.value.manuallyHidden) {
+                auto next = stored.value;
+                next.manuallyHidden = false;
+                preferences.manuallyHidden = false;
+                (void)store.Save(settings, next);
+            }
+        }
         WNDCLASSEXW wc{}; wc.cbSize = sizeof(wc); wc.hInstance = instance;
         wc.lpfnWndProc = WindowProc; wc.lpszClassName = L"LumeDesktopIconsSession";
         if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
@@ -32,6 +85,13 @@ struct DesktopIconsSession::Impl {
         window = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0,
                                  HWND_MESSAGE, nullptr, instance, this);
         if (!window) error = "runtime";
+        // Claim the run before any icon is touched, so a run that dies in the
+        // middle is recognisable next time.
+        std::error_code markerError;
+        if (!folder.empty()) {
+            std::filesystem::create_directories(folder, markerError);
+            std::ofstream(RunMarker(folder), std::ios::trunc).flush();
+        }
     }
     ~Impl() { notify = {}; Shutdown(); }
     DesktopIconsCallbacks Callbacks() {
@@ -157,6 +217,10 @@ struct DesktopIconsSession::Impl {
         stopped = true;
         const bool ok = runtime.Stop();
         if (window) { DestroyWindow(window); window = nullptr; }
+        // Only now is the desktop handed back, so the next run may trust the
+        // saved manual state again.
+        std::error_code markerError;
+        std::filesystem::remove(RunMarker(SettingsFolder(path)), markerError);
         return ok;
     }
     std::string path, error;
