@@ -924,6 +924,12 @@ UINT ShowPopup(HWND owner, POINT position, MenuKind kind,
 		ReleaseCapture();
 	DestroyWindow(state.window);
     if(quit)PostQuitMessage(static_cast<int>(message.wParam));
+    // The loop also ends when the owner disappears - a summoned Dock withdrawing,
+    // for one. Whatever the menu had highlighted at that moment was not chosen by
+    // the user, and reporting it acts on a command nobody picked: a Dock that
+    // withdrew under its own menu would read the highlighted row, and "关闭 Dock"
+    // sits last, right where a right-click lands.
+    if (!IsWindow(state.owner)) return 0;
 	return state.result;
 }
 }

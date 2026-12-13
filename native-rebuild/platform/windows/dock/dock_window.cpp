@@ -318,7 +318,10 @@ struct DockWindow::Impl {
         return RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
     }
     bool Create() {
-        if (icons) return true;
+        // A handle that is no longer a window means the pair died with its
+        // previous owner; rebuild instead of trusting the stale value.
+        if (icons && bar && IsWindow(icons) && IsWindow(bar)) return true;
+        if (icons || bar) Stop();
         if (!Register(IconClass) || !Register(BarClass)) return false;
         bar = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, BarClass, L"Lume Dock",
                               WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, this);
@@ -656,6 +659,9 @@ struct DockWindow::Impl {
     }
     bool Paint() {
         if (!icons || !visible || !iconCanvas) return false;
+        // A stopped Dock keeps its Impl alive, so the windows can already be gone
+        // while a pending repaint still asks for one.
+        if (!IsWindow(icons) || !IsWindow(bar)) { visible = false; return false; }
         if (look.reflection) {
             for (auto it = mirrors.begin(); it != mirrors.end();)
                 it = it->second.first.expired() ? mirrors.erase(it) : std::next(it);
