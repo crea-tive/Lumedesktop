@@ -152,6 +152,8 @@ struct DockSession::Impl {
     std::vector<dock::Entry> appEntries;
     bool appsLoaded = false;
     bool stopped = false, applying = false, ready = false, gameIdle = false;
+    // True while a modal menu owns the message loop.
+    bool menuOpen = false;
     HWND helper = nullptr;
     HWINEVENTHOOK hook = nullptr, minimizeHook = nullptr;
     HHOOK summonMouseHook = nullptr;
@@ -379,7 +381,7 @@ struct DockSession::Impl {
         const auto* found = dock::FindCollection(prefs, id);
         if (!found) return;
         const auto title = found->title;
-        const UINT command = Menu([&] { return LumeWidgetMenu::ShowLaunchpadCollection(owner, point); });
+        const UINT command = Modal([&] { return LumeWidgetMenu::ShowLaunchpadCollection(owner, point); });
         if (stopped || !ready) return;
         if (command == RenameCollectionCommand) {
             if (!collectionPopup.Visible() || popupId != id) ShowCollection(id);
@@ -409,7 +411,7 @@ struct DockSession::Impl {
     void PopupEntryMenu(const dock::Entry& entry, POINT point) {
         const auto path = entry.path;
         const auto id = popupId;
-        const auto command = Menu([&] { return LumeWidgetMenu::ShowDockItem(collectionPopup.Handle(), point, false, false, true); });
+        const auto command = Modal([&] { return LumeWidgetMenu::ShowDockItem(collectionPopup.Handle(), point, false, false, true); });
         if (stopped || !ready) return;
         if (command == Reveal) { collectionPopup.Hide(); RevealPath(path); return; }
         if (command != Pin && command != RemoveFromCollectionCommand) return;
@@ -610,6 +612,9 @@ struct DockSession::Impl {
     bool Refresh(bool force = false) {
         if (!ready) return false;
         if (gameIdle && !force && !summoned) return true;
+        // The timer keeps running inside a menu's message loop. Leave the Dock
+        // untouched until the menu closes, then let the next tick catch up.
+        if (menuOpen && !force) return true;
         bool inventoryChanged = false;
         const auto now = GetTickCount64();
         if (force || now - checkedScreens >= 1000) {
@@ -1107,7 +1112,7 @@ struct DockSession::Impl {
                               item->kind != dock::Kind::SystemTray;
         const bool onDock = item && (item->kind == dock::Kind::Pinned || item->kind == dock::Kind::Lume ||
                                      item->kind == dock::Kind::StartMenu);
-        const UINT command = Menu([&] {
+        const UINT command = Modal([&] {
             if (!itemMenu) return LumeWidgetMenu::ShowDock(ActiveDock().Handle(), point, prefs.frosted, prefs.transparent, prefs.showStartMenu);
             return LumeWidgetMenu::ShowDockItem(ActiveDock().Handle(), point, onDock, false, false,
                                                 true, prefs.frosted, prefs.transparent,
@@ -1172,7 +1177,7 @@ struct DockSession::Impl {
     }
     void EntryMenu(const dock::Entry& entry, POINT point) {
         if (entry.collection) {
-            const UINT command = Menu([&] { return LumeWidgetMenu::ShowLaunchpadCollection(launchpad.Handle(), point, true, OnDock(entry.collectionId)); });
+            const UINT command = Modal([&] { return LumeWidgetMenu::ShowLaunchpadCollection(launchpad.Handle(), point, true, OnDock(entry.collectionId)); });
             if (command == 44) { auto next = prefs; if (dock::PinCollection(next, entry.collectionId, pathKey) == dock::Change::Changed) Update(next); }
             else if (command == 45) {
                 auto next = prefs;
@@ -1188,7 +1193,7 @@ struct DockSession::Impl {
         }
         const bool pinned = dock::IsPinned(prefs, entry.path, pathKey);
         const bool inCollection = !collectionId.empty();
-        const UINT command = Menu([&] {
+        const UINT command = Modal([&] {
             // Every launchpad item can be removed: added items leave the list,
             // desktop items are hidden from the launchpad (the file stays).
             return LumeWidgetMenu::ShowDockItem(launchpad.Handle(), point, pinned, true, inCollection);
@@ -1397,10 +1402,10 @@ struct DockSession::Impl {
         if (dock::Arrange(next, std::move(order), pathKey) == dock::Change::Changed) Update(next);
     }
     void AddMenu(POINT point) {
-        UINT command = Menu([&] { return LumeWidgetMenu::ShowLaunchpadAdd(launchpad.Handle(), point); });
+        UINT command = Modal([&] { return LumeWidgetMenu::ShowLaunchpadAdd(launchpad.Handle(), point); });
         if (command == NewCollectionCommand) { CreateNewCollection(); return; }
         if (command != AddFiles) return;
-        command = Menu([&] { return LumeWidgetMenu::ShowLaunchpadAddKind(launchpad.Handle(), point); });
+        command = Modal([&] { return LumeWidgetMenu::ShowLaunchpadAddKind(launchpad.Handle(), point); });
         if (command != AddFiles && command != AddFolders) return;
         const auto paths = Choose(launchpad.Handle(), command == AddFolders);
         if (paths.empty()) return;
@@ -1534,6 +1539,18 @@ struct DockSession::Impl {
         collectionPopup.Stop();
         StopDocks();
         DestroyHelper();
+    }
+    // A menu runs its own message loop, so the refresh timer fires while it is
+    // open. Repainting the Dock underneath a menu anchored to it makes the whole
+    // thing flicker and rebuild, so the refresh is held until the menu closes.
+    template<class Show> UINT Modal(Show show) {
+        const bool previous = menuOpen;
+        menuOpen = true;
+        const UINT result = Menu(show);
+        menuOpen = previous;
+        // The ticks that ran while the menu was open were skipped; catch up now.
+        if (!previous && !stopped && ready) Refresh(true);
+        return result;
     }
 };
 
