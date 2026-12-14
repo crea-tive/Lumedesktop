@@ -211,10 +211,6 @@
 [data-lume-shared-titlebar] .lume-titlebar__launcher {
   font-size: 14px;
 }
-[data-lume-shared-titlebar] .lume-titlebar__music[data-active="true"] {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.12);
-}
 [data-lume-shared-titlebar] .lume-titlebar__close:hover {
   background: #c42b3c;
 }

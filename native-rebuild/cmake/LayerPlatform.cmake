@@ -8,8 +8,6 @@ add_library(lume-platform-windows STATIC
   platform/windows/webview2_runtime.cpp
   platform/windows/diagnostics/runtime_log.cpp
   platform/windows/wallpaper/media_server.cpp
-  platform/windows/wallpaper/static_image.cpp
-  platform/windows/wallpaper/system_wallpaper.cpp
   platform/windows/native_home_window.cpp
   platform/windows/local_settings_file_store.cpp
   platform/windows/todo/windows_local_time.cpp

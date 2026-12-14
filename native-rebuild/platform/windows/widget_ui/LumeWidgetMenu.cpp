@@ -1108,6 +1108,10 @@ UINT DockPopup(HWND owner, POINT position, bool frosted, bool none, bool startPi
     items.push_back({L"打开设置", 11, MenuKind::Root, MenuIcon::Settings});
     if (canCloseWindow) items.push_back({L"关闭窗口", 24, MenuKind::Root, MenuIcon::Close});
     if (canRemove) items.push_back({L"移除图标", 21, MenuKind::Root, MenuIcon::Close});
+    // Turning the whole Dock off is not an item action, and it sits where a
+    // right-click lands. A separator keeps it apart from the per-icon commands
+    // so it cannot be picked by accident.
+    items.push_back({L"", 0, MenuKind::Root, MenuIcon::None, true});
     items.push_back({L"关闭 Dock", 1, MenuKind::Root, MenuIcon::Close});
     return ShowPopup(owner, position, MenuKind::Root, 0, 0, 100, false, &items, MaterialMenu::Widget(frosted,none));
 }
