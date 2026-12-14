@@ -10,9 +10,9 @@ const message=(fields={})=>({version:1,type:'spectrum-state',enabled:false,runni
   material:'none',materialStatus:'inactive',loadStatus:'fresh',error:'',width:880,height:120,
   result:'snapshot',saved:false,style:'pulse',scale:100,pulse:{barWidth:8,barGap:2},blocks:{barWidth:9,barGap:1},waves:{barWidth:5,barGap:1},color:'#ffffff',instance:1,instances:1,...fields});
 
-test('the spectrum widget sits right after music',()=>{
+test('the spectrum widget is listed in the visible widget catalog',()=>{
   const ids=widgets.filter(item=>!item.hidden).map(item=>item.id);
-  assert.equal(ids[ids.indexOf('music')+1],'spectrum');
+  assert.ok(ids.includes('spectrum'));
   const html=card(widgets.find(item=>item.id==='spectrum'),initialState(),true);
   assert.match(html,/音频频谱/);
   assert.match(html,/data-action="spectrum-toggle"/);

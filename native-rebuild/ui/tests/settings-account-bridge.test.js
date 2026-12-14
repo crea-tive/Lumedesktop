@@ -131,15 +131,15 @@ test("application snapshots require complete confirmed fields and finite progres
   })), true);
 });
 
-test("settings navigation returns to the prior page without resetting wallpaper state", () => {
+test("settings navigation returns to the prior page without resetting component state", () => {
   let state = initialState();
-  state = reduce(state, { type: "navigate", view: "wallpaperOfficial" });
-  state = reduce(state, { type: "wallpaper-page", page: 3 });
+  state = reduce(state, { type: "navigate", view: "clock" });
+  state = { ...state, clock: { ...state.clock, style: "mond" } };
   state = reduce(state, { type: "navigate", view: "applicationSettings" });
   assert.equal(state.view, "applicationSettings");
   state = reduce(state, { type: "back" });
-  assert.equal(state.view, "wallpaperOfficial");
-  assert.equal(state.wallpaperBrowse.official.page, 3);
+  assert.equal(state.view, "clock");
+  assert.equal(state.clock.style, "mond");
 });
 
 test("disconnected and throwing hosts fail new commands without claiming persistence", () => {

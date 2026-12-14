@@ -1,6 +1,6 @@
 import {titlebarBackIcon} from './dom.js';
 import {syncSettingsControlBusy,syncSettingsPending} from './settings-frame.js';
-import {LUME_LOGO,REFRESH_ICON} from './account.js';
+import {LUME_LOGO,REFRESH_ICON} from './icons.js';
 import {validApplicationSettingsState} from './settings-account-protocol.js';
 import {DIAGNOSTICS_ENABLED} from './diagnostics.js';
 import {settingsRange} from './settings-range.js';

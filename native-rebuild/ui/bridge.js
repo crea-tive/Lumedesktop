@@ -7,14 +7,6 @@ import {
   validApplicationSettingsCommand, validApplicationSettingsState,
   validUpdateNotice,
 } from "./settings-account-protocol.js";
-import {validMusicPreferencesCommand,validMusicPreferencesMessage} from './music-preferences.js';
-import {validMusicBackgroundCommand,validMusicBackgroundMessage,validMusicBackgroundCatalogMessage} from './music-background.js';
-import {validMusicProviderAccountCommand,validMusicProviderAccountMessage} from './music-provider-account.js';
-import {validMusicFontCommand,validMusicFontMessage} from './music-font-query.js';
-import {validMusicFontAssetCommand,validMusicFontAssetMessage} from './music-font-asset-query.js';
-import {validMusicOnlineCommand,validMusicOnlineMessage} from './music-online.js';
-import {validMusicLibraryCommand,validMusicLibraryMessage} from './music-library.js';
-import {validMusicDesktopCommand,validMusicDesktopMessage} from './music-desktop.js';
 import {validNotesCommand,validNotesMessage} from './notes.js';
 import {validRadialShortcut,validRadialState} from './radial.js';
 import {validDockState,validDockSummonMode,validDockSummonShortcut} from './dock.js';
@@ -50,93 +42,6 @@ const organizerCollectionId = value => typeof value === "string" &&
 const validInstances = (m,max=16) => integerIn(m.instances,1,max) && integerIn(m.instance,1,m.instances);
 const exactKeys = (value, required, optional = []) => value && typeof value === "object" && !Array.isArray(value) &&
   required.every(key => Object.hasOwn(value,key)) && Object.keys(value).every(key => required.includes(key) || optional.includes(key));
-const wallpaperId = value => {
-  if (typeof value !== "string" || value.length < 1 || value.length > 96 ||
-    value === "." || value === ".." || value.endsWith(".") ||
-    !/^[A-Za-z0-9_.-]+$/.test(value)) return false;
-  const base = value.slice(0, value.indexOf(".") === -1 ? value.length : value.indexOf(".")).toLowerCase();
-  return !["con", "prn", "aux", "nul"].includes(base) && !/^(?:com|lpt)[1-9]$/.test(base);
-};
-const wallpaperDisplay = value => typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) &&
-  BigInt(value) <= 18446744073709551615n;
-export function validWallpaperMediaUrl(value, allowEmpty = false) {
-  if (typeof value !== "string") return false;
-  if (value === "") return allowEmpty;
-  const lease=value.match(/^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})\/[a-f0-9]{64}\/media\.(?:mp4|webm|mov|m4v|mkv|avi|jpg|jpeg|png|webp|gif|bmp|avif)$/);
-  if (lease) return Number(lease[1])<=65535;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password &&
-      ["https://lume-wallpaper.local","https://static.lumedesktop.com",
-        "https://lume-12345-1444884137.cos.ap-nanjing.myqcloud.com"].includes(url.origin) &&
-      url.pathname !== "/" && !/[\u0000-\u0020\\]/.test(value);
-  } catch {
-    return false;
-  }
-}
-function validWallpaperState(m) {
-  if (!exactKeys(m,["version","type","revision","status","error","loadStatus","playerAvailable",
-    "catalogStatus","catalogError","displays","download","pauseFullscreen"],["catalog","library","likedIds"])) return false;
-  const text = value => typeof value === "string";
-  const count = value => integerIn(value,0,Number.MAX_SAFE_INTEGER);
-  if (!count(m.revision) || !["idle","busy"].includes(m.status) ||
-    !["fresh","loaded","recovered","failed"].includes(m.loadStatus) ||
-    !["idle","loading","ready","failed"].includes(m.catalogStatus) ||
-    !text(m.error) || !text(m.catalogError) || typeof m.playerAvailable !== "boolean" ||
-    typeof m.pauseFullscreen !== "boolean") return false;
-  const unique = (items, valid) => Array.isArray(items) && items.every(valid) &&
-    new Set(items.map(item=>item.id)).size === items.length;
-  const media = item => wallpaperId(item.id) && text(item.title) &&
-    ["video","image"].includes(item.kind) && validWallpaperMediaUrl(item.thumbnail,true) && count(item.bytes);
-  if (Object.hasOwn(m,"likedIds") && (!Array.isArray(m.likedIds) ||
-    !m.likedIds.every(wallpaperId) || new Set(m.likedIds).size!==m.likedIds.length)) return false;
-  if (Object.hasOwn(m,"catalog") && !unique(m.catalog, item => exactKeys(item,["id","title","kind","thumbnail","url","width","height","bytes","libraryId"],["heroThumbnail","homeOrder"]) &&
-    media(item) && validWallpaperMediaUrl(item.url,wallpaperId(item.libraryId)) && count(item.width) && count(item.height) &&
-    (!Object.hasOwn(item,"heroThumbnail") || validWallpaperMediaUrl(item.heroThumbnail,true)) &&
-    (!Object.hasOwn(item,"homeOrder") || integerIn(item.homeOrder,0,19999)) &&
-    (item.libraryId === "" || wallpaperId(item.libraryId)))) return false;
-  if (Object.hasOwn(m,"library") && !unique(m.library, item => exactKeys(item,["id","title","kind","thumbnail","url","bytes","missing"],["official","width","height","heroThumbnail","homeOrder"]) &&
-    media(item) && typeof item.missing === "boolean" && validWallpaperMediaUrl(item.url,true) &&
-    (!Object.hasOwn(item,"heroThumbnail") || validWallpaperMediaUrl(item.heroThumbnail,true)) &&
-    (!Object.hasOwn(item,"homeOrder") || integerIn(item.homeOrder,0,19999)) &&
-    (!Object.hasOwn(item,"official") || typeof item.official==="boolean") &&
-    (!Object.hasOwn(item,"width") || count(item.width)) &&
-    (!Object.hasOwn(item,"height") || count(item.height)))) return false;
-  if (!unique(m.displays, display => exactKeys(display,["id","name","width","height","primary","wallpaperId",
-    "state","autoPaused","fit","volume","error"]) && wallpaperDisplay(display.id) && text(display.name) &&
-    count(display.width) && count(display.height) && typeof display.primary === "boolean" &&
-    (display.wallpaperId === "" || wallpaperId(display.wallpaperId)) &&
-    ["stopped","starting","playing","paused","failed"].includes(display.state) &&
-    typeof display.autoPaused === "boolean" && ["cover","contain"].includes(display.fit) &&
-    integerIn(display.volume,0,100) && text(display.error))) return false;
-  return validWallpaperDownload(m.download);
-}
-function validWallpaperDownload(download) {
-  return exactKeys(download,["id","status","received","total","error"]) &&
-    (download.id === "" || wallpaperId(download.id)) &&
-    ["idle","running","complete","cancelled","failed"].includes(download.status) &&
-    integerIn(download.received,0,Number.MAX_SAFE_INTEGER) &&
-    integerIn(download.total,0,Number.MAX_SAFE_INTEGER) && typeof download.error === "string";
-}
-function validWallpaperEngagement(m) {
-  const count=value=>value===null || integerIn(value,0,Number.MAX_SAFE_INTEGER);
-  return exactKeys(m,["version","type","revision","id","status","likes","downloads","liked","canLike","busy","error"]) &&
-    integerIn(m.revision,0,Number.MAX_SAFE_INTEGER) && (m.id==="" || wallpaperId(m.id)) &&
-    ["idle","loading","ready","failed"].includes(m.status) && count(m.likes) && count(m.downloads) &&
-    ["liked","canLike","busy"].every(key=>typeof m[key]==="boolean") &&
-    typeof m.error==="string" && /^[A-Za-z0-9_-]{0,64}$/.test(m.error);
-}
-function validWallpaperCommand(action, fields) {
-  if (["snapshot","refresh","refreshVideos","import","stopAll","cancel","endPreview","endStats"].includes(action)) return exactKeys(fields,[]);
-  if (["download","remove","preview","applyAll","stats"].includes(action)) return exactKeys(fields,["id"]) && wallpaperId(fields.id);
-  if (action === "like") return exactKeys(fields,["id","value"]) && wallpaperId(fields.id) && typeof fields.value==="boolean";
-  if (action === "apply") return exactKeys(fields,["id","display"]) && wallpaperId(fields.id) && wallpaperDisplay(fields.display);
-  if (["pause","resume","stop"].includes(action)) return exactKeys(fields,["display"]) && wallpaperDisplay(fields.display);
-  if (action === "fit") return exactKeys(fields,["display","value"]) && wallpaperDisplay(fields.display) && ["cover","contain"].includes(fields.value);
-  if (action === "volume") return exactKeys(fields,["display","value"]) && wallpaperDisplay(fields.display) && integerIn(fields.value,0,100);
-  if (action === "pauseFullscreen") return exactKeys(fields,["value"]) && typeof fields.value === "boolean";
-  return false;
-}
 const color = value => typeof value === "string" && /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/.test(value);
 const widgetKeys=["version","type","enabled","running","locked","material","materialStatus","loadStatus","error","width","height","result","saved"];
 function validWidgetState(m,minHeight,minWidth=320,errors=["","runtime","save","rollback","layer"],maxWidth=720,maxHeight=720) {
@@ -163,109 +68,6 @@ function validCalendarMessage(m) {
   if (m.result !== undefined && !["snapshot","applied","cancelled"].includes(m.result)) return false;
   if (m.saved && (m.error !== "" || (m.result !== undefined && m.result !== "applied") || m.loadStatus === "failed")) return false;
   return true;
-}
-const musicMembershipBadges = ["qq-green-vip","qq-super-vip","netease-vip","netease-svip","kugou-vip"];
-const musicAudioQualities = ["standard","high","lossless","hires","jyeffect","sky","jymaster"];
-const musicTrack = value => exactKeys(value, ["id", "title", "artist", "album", "artwork", "duration"], ["source","vipRequired","membershipBadge"]) &&
-  typeof value.id === "string" && value.id.length > 0 && value.id.length <= 128 &&
-  ["title", "artist", "album", "artwork"].every(key => typeof value[key] === "string" && value[key].length <= 262144) &&
-  (value.source===undefined || typeof value.source==="string"&&value.source.length<=4096) &&
-  (value.vipRequired===undefined || typeof value.vipRequired==="boolean") &&
-  (value.membershipBadge===undefined || musicMembershipBadges.includes(value.membershipBadge)) &&
-  Number.isFinite(value.duration) && value.duration >= 0 && value.duration <= 86400;
-const musicSession = value => Number.isSafeInteger(value) && value >= 0;
-function validMusicLyrics(m) {
-  if (!exactKeys(m, ["version", "type", "session", "trackId", "lines"]) || !musicSession(m.session) ||
-      typeof m.trackId !== "string" || m.trackId.length > 128 || !Array.isArray(m.lines) ||
-      m.lines.length > 2000 || (!m.trackId && m.lines.length)) return false;
-  let previousStart = 0, textBytes = 0, wordCount=0;
-  const encoder = new TextEncoder();
-  for (const line of m.lines) {
-    if (!exactKeys(line, ["startTime", "endTime", "fullText", "words", "translation"], ["romanization"]) ||
-        !Number.isFinite(line.startTime) || !Number.isFinite(line.endTime) || line.startTime < previousStart ||
-        line.endTime <= line.startTime || line.endTime > 86400 || typeof line.fullText !== "string" ||
-        line.fullText.length > 4096 || !Array.isArray(line.words) || line.words.length>1000 ||
-        typeof line.translation!=='string'||line.translation.length>4096 ||
-        line.romanization!==undefined&&(typeof line.romanization!=='string'||line.romanization.length>4096)) return false;
-    const bytes = encoder.encode(line.fullText).length,translated=encoder.encode(line.translation).length,
-      romanized=encoder.encode(line.romanization||'').length;
-    if (bytes > 4096 || translated>4096 || romanized>4096 || (textBytes += bytes+translated+romanized) > 262144) return false;
-    let previousWord=line.startTime;
-    for(const word of line.words) {
-      if(!exactKeys(word,['startTime','endTime','text'])||!Number.isFinite(word.startTime)||!Number.isFinite(word.endTime)||
-        word.startTime<previousWord||word.endTime<word.startTime||word.endTime>line.endTime||
-        typeof word.text!=='string'||word.text.length>4096||++wordCount>16000)return false;
-      const wordBytes=encoder.encode(word.text).length;
-      if(wordBytes>4096||(textBytes+=wordBytes)>262144)return false;
-      previousWord=word.startTime;
-    }
-    previousStart = line.startTime;
-  }
-  return true;
-}
-// 音符律动 melody analysis: pitch frames (MIDI × 10, 0 = unvoiced) and beat times.
-export function validMusicScore(m) {
-  // start/end: the audible span in seconds (absent from older hosts).
-  const span = (m.start === undefined && m.end === undefined) ||
-    (Number.isFinite(m.start) && Number.isFinite(m.end) && m.start >= 0 && m.start <= m.end && m.end <= 86400);
-  return exactKeys(m, ["version", "type", "session", "trackId", "hop", "tempo", "pitch", "beats"], ["start", "end"]) && span && m.version === 1 &&
-    musicSession(m.session) && typeof m.trackId === "string" && m.trackId.length > 0 && m.trackId.length <= 128 &&
-    Number.isFinite(m.hop) && m.hop >= 0.005 && m.hop <= 0.1 && Number.isFinite(m.tempo) && m.tempo >= 0 && m.tempo <= 400 &&
-    Array.isArray(m.pitch) && m.pitch.length <= 90000 &&
-    m.pitch.every(value => Number.isInteger(value) && (value === 0 || (value >= 200 && value <= 1100))) &&
-    Array.isArray(m.beats) && m.beats.length <= 4000 &&
-    m.beats.every((value, index) => Number.isFinite(value) && value >= 0 && value <= 86400 && (!index || value > m.beats[index - 1]));
-}
-function validMusicSnapshot(m) {
-  const track = value => value === null || musicTrack(value);
-  const capabilityKeys = ["canPrevious", "canNext", "canToggle", "canSeek"];
-  return exactKeys(m, ["version", "type", "status", "queue", "current", "currentIndex", "timeline", "playing", "repeat", "shuffle", "session", "revision", "capabilities", "pageOpen", "pageVisible", "account", "error"],["volume","muted","analysis","audio"]) &&
-    ["empty", "ready", "playing", "paused", "error"].includes(m.status) &&
-    Array.isArray(m.queue) && m.queue.length <= 512 && m.queue.every(musicTrack) && track(m.current) &&
-    Number.isSafeInteger(m.currentIndex) && m.currentIndex >= 0 && Number.isSafeInteger(m.session) &&
-    Number.isSafeInteger(m.revision) && m.revision >= 0 && typeof m.playing === "boolean" &&
-    ["none", "one", "all"].includes(m.repeat) && typeof m.shuffle === "boolean" &&
-    exactKeys(m.timeline, ["position", "duration"]) && Number.isFinite(m.timeline.position) && m.timeline.position >= 0 &&
-    Number.isFinite(m.timeline.duration) && m.timeline.duration >= 0 &&
-    exactKeys(m.capabilities, capabilityKeys) && capabilityKeys.every(key => typeof m.capabilities[key] === "boolean") &&
-    exactKeys(m.account, ["signedIn"]) && typeof m.account.signedIn === "boolean" && typeof m.pageOpen === "boolean" &&
-    typeof m.pageVisible === "boolean" && typeof m.error === "string" && m.error.length <= 128 &&
-    (m.volume===undefined||Number.isFinite(m.volume)&&m.volume>=0&&m.volume<=1) &&
-    (m.muted===undefined||typeof m.muted==='boolean') &&
-    (m.audio===undefined||exactKeys(m.audio,['requestedQuality','quality','bitrate'],['switching'])&&
-      (m.audio.switching===undefined||typeof m.audio.switching==='boolean')&&
-      musicAudioQualities.includes(m.audio.requestedQuality)&&
-      (m.audio.quality===''||musicAudioQualities.includes(m.audio.quality))&&
-      integerIn(m.audio.bitrate,0,10000000)) &&
-    (m.analysis===undefined||exactKeys(m.analysis,['energy','bins'])&&Number.isFinite(m.analysis.energy)&&
-      m.analysis.energy>=0&&m.analysis.energy<=1&&Array.isArray(m.analysis.bins)&&m.analysis.bins.length===32&&
-      m.analysis.bins.every(value=>Number.isFinite(value)&&value>=0&&value<=1));
-}
-function validMusicWidgetState(m) {
-  return exactKeys(m, ["version", "type", "session", "revision", "title", "artist", "artwork", "status", "playing", "position", "duration", "capabilities"]) &&
-    musicSession(m.session) && Number.isSafeInteger(m.revision) && m.revision >= 0 &&
-    ["empty", "ready", "playing", "paused", "error"].includes(m.status) &&
-    typeof m.title === "string" && typeof m.artist === "string" && typeof m.artwork === "string" &&
-    typeof m.playing === "boolean" && Number.isFinite(m.position) && m.position >= 0 && Number.isFinite(m.duration) && m.duration >= 0 &&
-    exactKeys(m.capabilities, ["canPrevious", "canNext", "canToggle", "canSeek"]) &&
-    Object.values(m.capabilities).every(value => typeof value === "boolean");
-}
-function validMusicCommand(action, fields) {
-  const optionalSession = ["session"];
-  const scoped = allowed => exactKeys(fields, [], optionalSession) &&
-    (!Object.hasOwn(fields, "session") || musicSession(fields.session)) && allowed.includes(action);
-  if (scoped(["open", "close", "snapshot", "login", "logout", "loadHome", "play", "pause", "toggle", "previous", "next", "clearQueue"])) return true;
-  if (action === "visibility") return exactKeys(fields, ["visible"], optionalSession) && typeof fields.visible === "boolean" && (!Object.hasOwn(fields, "session") || musicSession(fields.session));
-  if (action === "seek") return exactKeys(fields, ["position"], optionalSession) && Number.isFinite(fields.position) && fields.position >= 0 && fields.position <= 1e9 && (!Object.hasOwn(fields, "session") || musicSession(fields.session));
-  if (action === "playNow") return exactKeys(fields, ["index","id"], optionalSession) && typeof fields.id==='string' && fields.id.length>0 && fields.id.length<=128 && Number.isSafeInteger(fields.index) && fields.index >= 0 && fields.index <= 100000 && (!Object.hasOwn(fields, "session") || musicSession(fields.session));
-  if (action === "loadLyrics" || action === "loadScore") return exactKeys(fields, ["id", "session"]) && typeof fields.id === "string" && fields.id.length > 0 && fields.id.length <= 128 && musicSession(fields.session) && fields.session > 0;
-  if (["enqueue", "insertNext", "removeFromQueue"].includes(action)) return exactKeys(fields, ["id"], optionalSession) && typeof fields.id === "string" && fields.id.length <= 128 && (!Object.hasOwn(fields, "session") || musicSession(fields.session));
-  if (action === "setRepeat") return exactKeys(fields, ["value"], optionalSession) && ["none", "one", "all"].includes(fields.value) && (!Object.hasOwn(fields, "session") || musicSession(fields.session));
-  if (action === "setQuality") return exactKeys(fields, ["value"], optionalSession) && musicAudioQualities.includes(fields.value) && (!Object.hasOwn(fields, "session") || musicSession(fields.session));
-  if (["setShuffle","setMuted"].includes(action)) return exactKeys(fields, ["value"], optionalSession) && typeof fields.value === "boolean" && (!Object.hasOwn(fields, "session") || musicSession(fields.session));
-  if (action==="setVolume") return exactKeys(fields,["value"],optionalSession)&&Number.isFinite(fields.value)&&
-    fields.value>=0&&fields.value<=1&&(!Object.hasOwn(fields,'session')||musicSession(fields.session));
-  return false;
 }
 const resourceRoles = ["Shell","WebViewBrowser","WebViewRenderer","WebViewGpu","WebViewUtility",
   "WebViewCrashpad","MusicHost","Wallpaper","Other"];
@@ -367,20 +169,7 @@ export function validHostMessage(m) {
   if (m.type === "account-state") return validAccountState(m);
   if (m.type === "app-settings-state") return validApplicationSettingsState(m);
   if (m.type === "app-update-notice") return validUpdateNotice(m);
-  if (m.type === "music-state") return validMusicSnapshot(m);
-  if (m.type === "music-preferences-state") return validMusicPreferencesMessage(m);
-  if (m.type === "music-background-state") return validMusicBackgroundMessage(m);
-  if (m.type === "music-provider-account-state") return validMusicProviderAccountMessage(m);
-  if (m.type === "music-online-state") return validMusicOnlineMessage(m);
-  if (m.type === "music-library-state") return validMusicLibraryMessage(m);
-  if (m.type === "music-desktop-state") return validMusicDesktopMessage(m);
   if (m.type === "notes-state") return validNotesMessage(m);
-  if (m.type === "music-fonts-state") return validMusicFontMessage(m);
-  if (m.type === "music-font-assets-state") return validMusicFontAssetMessage(m);
-  if (m.type === "music-background-catalog") return validMusicBackgroundCatalogMessage(m);
-  if (m.type === "music-lyrics") return validMusicLyrics(m);
-  if (m.type === "music-score") return validMusicScore(m);
-  if (m.type === "music-widget-state") return validMusicWidgetState(m);
   if (m.type === "resource-snapshot") return validResourceSnapshot(m);
   if (m.type === "diagnostics-state") return validDiagnosticsState(m);
   if (m.type === "diagnostic-report-state") return exactKeys(m,["version","type","status"],["action","file","error","checks"]) &&
@@ -391,11 +180,6 @@ export function validHostMessage(m) {
       ["id","title","detail","fix"].every(key => typeof check[key] === "string" && check[key].length <= 2000)))) &&
     (!Object.hasOwn(m,"file") || (typeof m.file === "string" && m.file.length <= 260)) &&
     (!Object.hasOwn(m,"error") || (typeof m.error === "string" && m.error.length <= 240));
-  if (m.type === "wallpaper-state") return validWallpaperState(m);
-  if (m.type === "wallpaper-engagement-state") return validWallpaperEngagement(m);
-  if (m.type === "wallpaper-engagement-notice") return exactKeys(m,["version","type","id","error"]) &&
-    wallpaperId(m.id) && ["WALLPAPER_DOWNLOAD_STATS_FAILED","WALLPAPER_DOWNLOAD_STATS_QUOTA"].includes(m.error);
-  if (m.type === "wallpaper-progress") return exactKeys(m,["version","type","download"]) && validWallpaperDownload(m.download);
   if (m.type === "visibility") return exactKeys(m,["version","type","visible"],["generation"]) &&
     typeof m.visible === "boolean" &&
     (!Object.hasOwn(m,"generation") || integerIn(m.generation,1,0xffffffff));
@@ -406,8 +190,7 @@ export function validHostMessage(m) {
       (!Object.hasOwn(m,'section')||m.section==='notifications'||islandStyleWidgets.includes(m.section))
     : m.page==='radial'?exactKeys(m,['version','type','page'],['section'])&&
       (!Object.hasOwn(m,'section')||m.section==='shortcut')
-    : m.page==="music"&&m.section==="desktop"?exactKeys(m,["version","type","page","section"])
-    : exactKeys(m,["version","type","page"]) && ["clock","calendar","performance","pomodoro","countdown","moments","spectrum","almanac","todayTodo","weather","organizer","icons","taskbar","minimize","music","dock"].includes(m.page);
+    : exactKeys(m,["version","type","page"]) && ["clock","calendar","performance","pomodoro","countdown","moments","spectrum","almanac","todayTodo","weather","organizer","icons","taskbar","minimize","dock"].includes(m.page);
   if(m.type==='taskbar-state') {
     return exactKeys(m,['version','type','enabled','running','transparentTaskbar','autoHideTaskbar','hideBehavior',
       'applying','pendingRecovery','taskbars','mode','error','loadStatus','revision'],
@@ -603,66 +386,8 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
         return false;
       }
     },
-    music(action, fields = {}) {
-      return postScoped("music", action, fields, validMusicCommand);
-    },
-    musicPreferences(action, fields = {}) {
-      return postScoped('music-preferences',action,fields,validMusicPreferencesCommand);
-    },
-    musicBackground(action, fields = {}) {
-      return postScoped('music-background',action,fields,validMusicBackgroundCommand);
-    },
-    musicProviderAccount(action, fields = {}) {
-      return postScoped('music-provider-account',action,fields,validMusicProviderAccountCommand);
-    },
-    musicOnline(action, fields = {}) {
-      return postScoped('music-online',action,fields,validMusicOnlineCommand);
-    },
-    musicLibrary(action, fields = {}) {
-      return postScoped('music-library',action,fields,validMusicLibraryCommand);
-    },
-    musicDesktop(action, fields = {}) {
-      return postScoped('music-desktop',action,fields,validMusicDesktopCommand);
-    },
     notes(action, fields = {}) {
-      return postScoped('notes',action,fields,validNotesCommand);
-    },
-    musicFonts(action, fields = {}) {
-      return postScoped('music-fonts',action,fields,validMusicFontCommand);
-    },
-    musicFontAssets(action, fields = {}) {
-      return postScoped('music-font-assets',action,fields,validMusicFontAssetCommand);
-    },
-    musicDropFiles(files) {
-      if (!Array.isArray(files) || !files.length || files.length > 32 ||
-        typeof globalThis.File !== "function" || !files.every(file => file instanceof File) ||
-        typeof webview?.postMessageWithAdditionalObjects !== "function") return false;
-      try {
-        webview.postMessageWithAdditionalObjects("v1|music|dropFiles", files);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    dropFiles(files) {
-      if (!Array.isArray(files) || !files.length || files.length>32 ||
-        typeof globalThis.File!=="function" || !files.every(file=>file instanceof File) ||
-        typeof webview?.postMessageWithAdditionalObjects!=="function") return false;
-      try {
-        webview.postMessageWithAdditionalObjects("v1|wallpaper|dropFiles",files);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    wallpaper(action, fields = {}) {
-      if (!validWallpaperCommand(action,fields) || typeof webview?.postMessage !== "function") return false;
-      try {
-        webview.postMessage({version:1,scope:"wallpaper",action,...fields});
-        return true;
-      } catch {
-        return false;
-      }
+      return postScoped("notes",action,fields,validNotesCommand);
     },
     lifecycle(action, generation) {
       if (action !== "cleanup" || !integerIn(generation,1,0xffffffff) ||
@@ -782,7 +507,7 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
            (action === "theme" && themes.includes(value)) || (action === "material" && calendarMaterials.includes(value)))) ||
         (kind === "window" &&
           parts.length === 2 &&
-          ["minimize", "maximize", "close", "drag", "dropzone-local", "dropzone-music", "dropzone-none"].includes(action)) ||
+          ["minimize", "maximize", "close", "drag", "dropzone-local", "dropzone-none"].includes(action)) ||
         (kind === "clock" &&
           parts.length === 3 &&
           ((action === "enabled" && typeof value === "boolean") ||

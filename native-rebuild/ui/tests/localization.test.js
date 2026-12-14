@@ -17,7 +17,6 @@ import { organizerPage, organizerStatus, organizerNotice, syncOrganizerControls 
 import { desktopIconsPage, desktopIconsStatus, desktopIconsNotice, syncDesktopIconsControls } from "../desktop-icons.js";
 import { taskbarPage, taskbarStatus, syncTaskbarControls } from "../taskbar.js";
 import { minimizePage, minimizeStatus, syncMinimizeControls } from "../minimize.js";
-import { wallpaperError, wallpaperNotice, createWallpaperPreviewController } from "../wallpapers.js";
 import { validHostMessage } from "../bridge.js";
 
 afterEach(() => setLanguage("zh-CN"));
@@ -44,12 +43,10 @@ const jsdomPath = process.env.LUME_JSDOM_PATH || process.env.LUME_JSDOM;
 function renderCases(state = initialState()) {
   const cases = {
     home: () => pages.home(state),
-    toolbar: () => pages.toolbar("wallpaperLocal", "天气 & <图标>"),
+    toolbar: () => pages.toolbar("home", "天气 & <图标>"),
     catalog: () => pages.catalog(state, false),
     widgets: () => pages.catalog(state, true),
-    library: () => pages.library({ ...state, view: "wallpaperLocal" }),
     search: () => pages.search({ ...state, query: "天气" }),
-    detail: () => pages.wallpaperDetail(state),
   };
   for (const [key, page] of Object.entries(componentPages)) {
     for (const tab of ["settings", "details"]) cases[`${key}-${tab}`] = () => page(state, tab);
@@ -86,19 +83,6 @@ const chineseBaseline = {
   "minimize-details": "783b9e445bceb7e4a9ae4ee57302771609fbc04b64d3af796fd45536fe6a9312",
 };
 
-function wallpaperState() {
-  const state = initialState();
-  const item = { id: "custom-1", title: "天气 & <我的收藏>", kind: "video", width: 1920, height: 1080,
-    thumbnail: "", url: "", bytes: 2048, durationSeconds: 90, libraryId: "" };
-  state.wallpaper = { ...state.wallpaper, catalogStatus: "ready", playerAvailable: true, catalog: [item],
-    library: [{ ...item, id: "local-1", official: false, missing: false }],
-    displays: [{ id: "1", name: "工作显示器", primary: true, state: "stopped", wallpaperId: "", error: "" }] };
-  state.wallpaperStatus = "idle";
-  state.wallpaperSelection = { source: "official", id: item.id };
-  state.wallpaperDisplay = "1";
-  return state;
-}
-
 function selectors(html) {
   return html.match(/\b(?:class|id|data-[\w-]+|role|style|value|min|max|step|aria-(?:checked|selected|current|expanded|controls))="[^"]*"/g);
 }
@@ -131,13 +115,12 @@ test("默认中文渲染与已确认的页面快照逐字节一致", () => {
   }
 });
 
-test("English navigation, search and wallpaper type controls keep their original selectors", () => {
-  const chinese = pages.toolbar("wallpaperLocal", "我的壁纸");
+test("English navigation and search keep their original selectors", () => {
+  const chinese = pages.toolbar("home", "我的壁纸");
   setLanguage("en");
-  const html = pages.toolbar("wallpaperLocal", "我的壁纸");
-  for (const label of ["Home", "My wallpapers", "Official wallpapers", "Desktop styles",
-    "All wallpapers", "Dynamic wallpapers", "Static wallpapers", "Clear search"]) assert.ok(html.includes(label), label);
-  assert.match(html, /placeholder="Search wallpapers, desktop styles, and mods"/);
+  const html = pages.toolbar("home", "我的壁纸");
+  for (const label of ["Home", "Desktop styles", "Clear search"]) assert.ok(html.includes(label), label);
+  assert.match(html, /placeholder="Search desktop styles and mods"/);
   assert.match(html, /value="我的壁纸"/);
   assert.deepEqual(selectors(html), selectors(chinese));
   assert.match(back(), /aria-label="Back"/);
@@ -159,34 +142,10 @@ test("catalog localizes only known module display fields and never mutates Chine
   assert.deepEqual([catalogData.modules, catalogData.widgets], raw);
   const html = pages.catalog(initialState(), false) + pages.catalog(initialState(), true);
   for (const label of ["Taskbar appearance", "Icon hiding", "Desktop widgets",
-    "Clock", "Calendar", "Weather", "Almanac", "Performance", "Music", "Icon organizer"]) assert.ok(html.includes(label), label);
+    "Clock", "Calendar", "Weather", "Almanac", "Performance", "Icon organizer"]) assert.ok(html.includes(label), label);
   // The minimize animation is temporarily hidden from the catalog.
   assert.ok(!html.includes("macOS minimize animation"), "minimize animation hidden");
   assert.match(pages.search({ ...initialState(), query: "天气" }), />Weather<\/h3>/);
-});
-
-test("wallpaper pagination and detail actions translate without changing names, IDs or playback state", () => {
-  const state = wallpaperState(), before = structuredClone(state);
-  const chineseDetail = pages.wallpaperDetail(state);
-  setLanguage("en");
-  const pagination = pages.wallpaperPagination(2, 9, 100);
-  for (const label of ["Previous page", "Next page", "9 pages, go to", 'aria-label="Page number"']) assert.ok(pagination.includes(label), label);
-  const detail = pages.wallpaperDetail(state);
-  for (const label of ["Download and apply", "Download wallpaper", "Remove from My wallpapers", "Wallpaper settings",
-    "Play preview", "Select screen", "Screen 1", "Resolution", "Size", "Duration"]) assert.ok(detail.includes(label), label);
-  assert.match(detail, /天气 &amp; &lt;我的收藏&gt;/);
-  assert.match(detail, /data-wallpaper-action="apply"[^>]*data-wallpaper-display="1"/);
-  assert.equal(state.wallpaper.displays[0].name, "工作显示器");
-  assert.deepEqual(selectors(detail), selectors(chineseDetail));
-  assert.match(pages.home(state), /Dynamic wallpapers/);
-  assert.match(pages.home(state), /天气 &amp; &lt;我的收藏&gt;/);
-  assert.match(pages.library({ ...state, view: "wallpaperLocal" }), /title="Add wallpaper"/);
-  assert.match(pages.search({ ...state, query: "天气" }), /天气 &amp; &lt;我的收藏&gt;/);
-  assert.deepEqual(state, before);
-  state.wallpaper.download = { id: "custom-1", status: "running", received: 32, total: 100, error: "" };
-  assert.match(pages.wallpaperDetail(state), />32%<\/span>/);
-  state.wallpaper.download.total = 0;
-  assert.match(pages.wallpaperDetail(state), />Downloading…<\/span>/);
 });
 
 test("every component settings and details page resolves translations at render time", () => {
@@ -241,7 +200,7 @@ test("known component status and recovery messages translate at the point of use
 });
 
 test("language round trips restore every captured page and leave user data untouched", () => {
-  const state = wallpaperState();
+  const state = initialState();
   state.weather.city = "shanghai";
   state.organizer.title = "我的收藏";
   const before = structuredClone(state), cities = structuredClone(weatherCities);
@@ -258,93 +217,27 @@ test("language round trips restore every captured page and leave user data untou
   assert.deepEqual(state, before);
 });
 
-test("partial preview, download and clock updates use the active language", () => {
-  const button = { setAttribute(key, value) { this[key] = value; } };
-  const label = {};
-  const root = { querySelector: selector => selector === ".wallpaper-preview-button" ? button : label };
-  setLanguage("en");
-  pages.updateWallpaperPreviewButton(root, true);
-  assert.equal(button["aria-label"], "Pause preview");
-  const state = wallpaperState();
-  pages.updateWallpaperDownloadControls(root, state);
-  assert.equal(label.textContent, "Download and apply");
+test("partial clock updates use the active language", () => {
+  const state = initialState();
   const span = {};
-  const trigger = { querySelector: () => span, nextElementSibling: { querySelectorAll: () => [] } };
+  const trigger = {
+    querySelector: () => span,
+    nextElementSibling: { querySelectorAll: () => [] },
+    setAttribute() {},
+    tagName: "BUTTON",
+    ownerDocument: { activeElement: null },
+  };
   const clockRoot = {
     querySelectorAll: () => [],
     querySelector: selector => selector === "#clock-style" ? trigger : null,
   };
+  setLanguage("en");
   state.clock.style = "mond";
   syncClockControls(clockRoot, state);
   assert.equal(span.textContent, "Style 2");
   setLanguage("zh-CN");
   syncClockControls(clockRoot, state);
   assert.equal(span.textContent, "样式二");
-  pages.updateWallpaperPreviewButton(root, false);
-  assert.equal(button["aria-label"], "播放预览");
-});
-
-test("wallpaper names identical to UI labels remain literal data in both languages", () => {
-  const state = wallpaperState();
-  for (const title of ["时间", "天气", "设置", "任务栏透明化", "桌面收纳", "正在保存..."]) {
-    state.wallpaper.catalog[0].title = title;
-    for (const language of ["en", "zh-CN"]) {
-      setLanguage(language);
-      assert.ok(pages.wallpaperCard(state.wallpaper.catalog[0]).includes(`<div class="CardTitle">${title}</div>`));
-      assert.ok(pages.home(state).includes(`<div class="HoverTitle">${title}</div>`));
-      assert.ok(pages.wallpaperDetail(state).includes(`title="${title}">${title}</h2>`));
-      assert.equal(state.wallpaper.catalog[0].title, title);
-    }
-  }
-});
-
-test("translated apply labels still require confirmed playback and preserve disabled controls", () => {
-  const state = wallpaperState();
-  state.wallpaper.catalog[0].libraryId = "local-1";
-  setLanguage("en");
-  assert.match(pages.wallpaperDetail(state), />Apply<\/span>/);
-  state.wallpaper.displays[0].state = "playing";
-  state.wallpaper.displays[0].wallpaperId = "local-1";
-  assert.match(pages.wallpaperDetail(state), />Unapply<\/span>/);
-  assert.match(pages.wallpaperDetail(state), /data-wallpaper-action="stop" data-wallpaper-display="1"/);
-  state.wallpaper.displays[0].error = "WALLPAPER_PLAYER_EXITED";
-  assert.match(pages.wallpaperDetail(state), />Apply<\/span>/);
-  for (const [change, expected] of [
-    [() => { state.wallpaper.library[0].missing = true; }, "File missing. Please import it again."],
-    [() => { state.wallpaper.library[0].missing = false; state.wallpaper.playerAvailable = false; },
-      "Player unavailable. Check the installation files."],
-  ]) {
-    change();
-    const html = pages.wallpaperDetail(state);
-    assert.ok(html.includes(expected), expected);
-    assert.match(html, /data-wallpaper-panel="targets"[^>]* disabled>/);
-  }
-  state.wallpaperEngagement = { ...state.wallpaperEngagement, id: "custom-1", status: "ready", liked: true };
-  assert.match(pages.wallpaperDetail(state), /aria-label="Unlike"/);
-});
-
-test("empty, unavailable and static wallpaper surfaces translate only their owned copy", () => {
-  setLanguage("en");
-  const state = initialState();
-  state.view = "wallpaperOfficial";
-  for (const [status, expected] of [
-    ["idle", "Preparing official wallpapers"], ["failed", "Could not load the official library"],
-    ["ready", "No official wallpapers"],
-  ]) {
-    state.wallpaper.catalogStatus = status;
-    assert.ok(pages.library(state).includes(expected), status);
-  }
-  state.wallpaperBrowse.official.kind = "image";
-  assert.match(pages.library(state), /No matching wallpapers found/);
-  assert.match(pages.search({ ...state, query: "not-a-real-wallpaper" }), /No matching content found/);
-  assert.match(pages.unavailablePage("Custom <name>"), /Custom &lt;name&gt; is not available in this version/);
-  const imageState = wallpaperState();
-  imageState.wallpaper.catalog[0].kind = "image";
-  assert.match(pages.home(imageState), /Static wallpapers/);
-  assert.match(pages.wallpaperCard(imageState.wallpaper.catalog[0]), /Image wallpaper/);
-  assert.doesNotMatch(pages.wallpaperDetail(imageState), /<video /);
-  assert.match(pages.wallpaperCard({ ...imageState.wallpaper.catalog[0], libraryId: "local-1" }), /Downloaded/);
-  assert.match(pages.wallpaperCard({ ...imageState.wallpaper.catalog[0], missing: true }), /File missing/);
 });
 
 test("all defined component error codes and recovered settings stay reversible", () => {
@@ -381,170 +274,6 @@ test("all defined component error codes and recovered settings stay reversible",
     assert.match(status(state), /restored from backup/i, scope);
     setLanguage("zh-CN");
     assert.match(status(state), /备份/, scope);
-  }
-});
-
-test("carousel partial updates retain original titles, IDs and query isolation", () => {
-  const state = wallpaperState();
-  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const title = {}, metadata = {}, action = { dataset: {} }, previous = {};
-  const created = [];
-  const hero = {
-    querySelector(selector) {
-      return { ".preview.current": previous, ".HoverTitle": title,
-        ".HoverMetaRow": metadata, "[data-wallpaper-id]": action }[selector] || null;
-    },
-    querySelectorAll: () => [],
-    prepend: node => created.push(node),
-  };
-  const root = { querySelector(selector) {
-    assert.equal(selector, ".HomeHero", "carousel must not touch the toolbar or search input");
-    return hero;
-  } };
-  Object.defineProperty(globalThis, "document", { configurable: true, value: {
-    createElement: tag => {
-      assert.ok(["div","img"].includes(tag));
-      return { dataset:{},style: { setProperty() {} },append(){} };
-    },
-  } });
-  try {
-    for (const [language, expected] of [["en", "Dynamic wallpapers"], ["zh-CN", "动态壁纸"]]) {
-      setLanguage(language);
-      pages.updateHomeCarousel(root, state);
-      assert.equal(title.textContent, "天气 & <我的收藏>");
-      assert.equal(metadata.textContent, `1920x1080 · ${expected}`);
-      assert.equal(action.dataset.wallpaperId, "custom-1");
-      assert.equal(previous.className, "preview prev");
-    }
-    assert.equal(created.length, 2);
-  } finally {
-    if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
-    else delete globalThis.document;
-  }
-});
-
-test("wallpaper error mappings preserve every Chinese message and resolve English at call time", () => {
-  const cases = [
-    [["WALLPAPER_CATALOG_OFFLINE"], "暂时无法更新官方目录，正在显示已缓存的壁纸", "Cannot update the official catalog. Showing cached wallpapers."],
-    [["WALLPAPER_CATALOG_CACHE_SAVE"], "官方目录已更新，但本地缓存保存失败", "The official catalog was updated, but its local cache could not be saved."],
-    [["WALLPAPER_PLAYER_EXITED"], "壁纸播放器意外退出，请点击“应用”重试", 'The wallpaper player exited unexpectedly. Click "Apply" to try again.'],
-    [["WALLPAPER_RUNTIME_FAILED"], "壁纸服务异常，请重新启动 Lume", "The wallpaper service failed. Restart Lume."],
-    [["WALLPAPER_BUSY", "busy"], "正在处理壁纸，请稍候", "Processing wallpaper. Please wait."],
-    [["WALLPAPER_SAVE_FAILED", "save"], "壁纸设置保存失败，请重试", "Could not save wallpaper settings. Please try again."],
-    [["WALLPAPER_FAVORITES_LOAD"], "本地喜欢记录读取失败，请重试", "Could not load local likes. Please try again."],
-    [["WALLPAPER_FAVORITES_SAVE"], "本地喜欢记录保存失败，请重试", "Could not save local likes. Please try again."],
-    [["WALLPAPER_CATALOG_CONFLICT"], "官方壁纸信息已更改，请刷新目录后重试", "Official wallpaper information has changed. Refresh the catalog and try again."],
-    [["WALLPAPER_MEDIA_IN_USE"], "这张壁纸正在使用，请先停止壁纸和预览", "This wallpaper is in use. Stop wallpaper playback and its preview first."],
-    [["WALLPAPER_FILE_BUSY"], "壁纸文件正在使用，请停止播放后重试", "The wallpaper file is in use. Stop playback and try again."],
-    [["WALLPAPER_DISPLAY_MISSING"], "所选显示器已断开，请重新选择显示器", "The selected display was disconnected. Select a display again."],
-    [["WALLPAPER_PLAYER_MISSING", "MPV_EXECUTABLE_NOT_FOUND", "player-unavailable", "missing-player"], "播放器不可用，请检查安装文件", "Player unavailable. Check the installation files."],
-    [["WALLPAPER_FILE_MISSING"], "文件已丢失，请重新导入或下载", "File missing. Import or download it again."],
-    [["WALLPAPER_IMPORT_MISSING"], "文件已丢失，请重新选择文件", "File missing. Select the file again."],
-    [["WALLPAPER_NOT_PLAYING"], "所选显示器尚未播放壁纸", "No wallpaper is playing on the selected display."],
-    [["WALLPAPER_IMPORT_FORMAT", "unsupported"], "不支持此壁纸格式", "This wallpaper format is not supported."],
-    [["WALLPAPER_IMPORT_LIMIT"], "一次最多导入 32 个壁纸文件", "You can import up to 32 wallpaper files at a time."],
-    [["WALLPAPER_CANCELLED"], "操作已取消", "Operation cancelled."],
-    [["WALLPAPER_MEDIA_SERVER"], "壁纸预览暂时不可用，请重试", "Wallpaper preview is temporarily unavailable. Please try again."],
-    [["WALLPAPER_MEDIA_CAPABILITY"], "壁纸媒体暂时不可用，请重新应用", "Wallpaper media is temporarily unavailable. Apply it again."],
-    [["WALLPAPER_SYSTEM_EFFECTS_DISABLED"], "此验证环境未启用桌面壁纸", "Desktop wallpapers are disabled in this validation environment."],
-    [["player-start"], "壁纸启动失败，请重试", "Could not start the wallpaper. Please try again."],
-    [["missing", "missing-file"], "文件已丢失，请重新导入", "File missing. Please import it again."],
-    [["download"], "下载失败，请重试", "Download failed. Please try again."],
-    [["network"], "网络连接失败，请重试", "Network connection failed. Please try again."],
-    [["load"], "壁纸库读取失败，请重试", "Could not load the wallpaper library. Please try again."],
-    [["import", "WALLPAPER_IMPORT_FAILED"], "导入失败，请检查文件后重试", "Import failed. Check the file and try again."],
-    [["cancelled"], "下载已取消", "Download cancelled."],
-    [["WALLPAPER_HTTP_503"], "官方壁纸暂时无法访问，请稍后重试", "Official wallpapers are temporarily unavailable. Please try again later."],
-    [["WALLPAPER_PROTECTION_FAILED", "WALLPAPER_PROTECTED_FILE_READ"], "壁纸文件读取失败，请重新下载", "Could not read the wallpaper file. Download it again."],
-    [["WALLPAPER_LIBRARY_WRITE"], "壁纸库操作失败，请重试", "Wallpaper library operation failed. Please try again."],
-    [["WALLPAPER_CATALOG_FAILED", "WALLPAPER_DOWNLOAD_FAILED", "WALLPAPER_CONTENT_FAILED"], "官方壁纸读取失败，请刷新后重试", "Could not load official wallpapers. Refresh and try again."],
-    [["MPV_FAILED"], "壁纸播放失败，请重新应用壁纸", "Wallpaper playback failed. Apply the wallpaper again."],
-  ];
-  for (const language of ["zh-CN", "en", "zh-CN"]) {
-    setLanguage(language);
-    for (const [codes, chinese, english] of cases) {
-      const expected = language === "en" ? english : chinese;
-      for (const code of codes) {
-        assert.equal(wallpaperError(code), expected, `${language}: ${code}`);
-        assert.equal(wallpaperError(`${code}:后端详情`), expected, `${code}: existing code precedence`);
-        assert.equal(wallpaperError(`video:${code}`), `${language === "en" ? "Dynamic wallpapers: " : "动态壁纸："}${expected}`);
-        assert.equal(wallpaperError(`image:${code}`), `${language === "en" ? "Static wallpapers: " : "静态壁纸："}${expected}`);
-      }
-    }
-    assert.equal(wallpaperError("WALLPAPER_CATALOG_CACHED"), "", "ordinary cache use stays silent");
-    assert.equal(wallpaperError(""), "");
-  }
-});
-
-test("wallpaper notices retain precedence, quiet cache behavior and untouched backend text", () => {
-  for (const language of ["zh-CN", "en", "zh-CN"]) {
-    setLanguage(language);
-    const english = language === "en", state = wallpaperState();
-    for (const [fields, chinese, translated] of [
-      [{ wallpaperStatus: "unavailable", loadStatus: "failed", error: "network" }, "宿主未连接，壁纸操作不可用", "Host disconnected. Wallpaper operations are unavailable."],
-      [{ wallpaperStatus: "idle", loadStatus: "failed", error: "network" }, "壁纸库读取失败，请重试", "Could not load the wallpaper library. Please try again."],
-      [{ wallpaperStatus: "idle", loadStatus: "recovered", error: "network" }, "网络连接失败，请重试", "Network connection failed. Please try again."],
-      [{ wallpaperStatus: "idle", loadStatus: "recovered", error: "" }, "壁纸库已从备份恢复", "Wallpaper library restored from backup."],
-      [{ wallpaperStatus: "idle", loadStatus: "recovered", error: "WALLPAPER_CATALOG_CACHED" }, "", ""],
-      [{ wallpaperStatus: "idle", loadStatus: "fresh", error: "" }, "", ""],
-    ]) {
-      state.wallpaperStatus = fields.wallpaperStatus;
-      Object.assign(state.wallpaper, { loadStatus: fields.loadStatus, error: fields.error });
-      const before = structuredClone(state);
-      assert.equal(wallpaperNotice(state), english ? translated : chinese);
-      assert.deepEqual(state, before);
-    }
-    for (const error of ["天气 & <img src=x>", "保存失败，已恢复此前设置，请重试", "custom:后台中文"]) {
-      const prefix = english ? "Wallpaper operation failed: " : "壁纸操作失败：";
-      state.wallpaper.error = error;
-      assert.equal(wallpaperNotice(state), `${prefix}${error}`, "backend text is never looked up as UI copy");
-      assert.equal(wallpaperError(`image:${error}`), `${english ? "Static wallpapers: " : "静态壁纸："}${prefix}${error}`);
-      const html = pages.library({ ...state, view: "wallpaperLocal" });
-      assert.ok(html.includes(`${prefix}${error.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}`));
-      assert.doesNotMatch(html, /<img src=x>/);
-    }
-  }
-});
-
-test("pending preview failures use the current language without changing error suppression or cleanup", async () => {
-  const messages = [], changes = [];
-  let rejectPlay;
-  const video = {
-    src: "", pause() {}, load() {},
-    removeAttribute(name) { if (name === "src") this.src = ""; },
-    play: () => new Promise((_, reject) => { rejectPlay = reject; }),
-  };
-  const controller = createWallpaperPreviewController({
-    getVideo: () => video, onError: text => messages.push(text), onChange: playing => changes.push(playing),
-  });
-  const item = { id: "local-1", kind: "video", title: "时间", url: "https://lume-wallpaper.local/feedback.mp4" };
-  const surface = { view: "wallpaperDetail", nativeVisible: true, documentVisible: true, id: item.id };
-  try {
-    for (const language of ["en", "zh-CN", "en"]) {
-      const beforeChanges = changes.length;
-      const pending = controller.play(item, surface);
-      setLanguage(language);
-      rejectPlay(Error("后端原始解码错误"));
-      assert.equal(await pending, false);
-      assert.equal(messages.at(-1), language === "en"
-        ? "Preview playback failed. Check the network or media file." : "预览播放失败，请检查网络或媒体文件");
-      assert.equal(video.src, "");
-      assert.equal(controller.playing, false);
-      assert.deepEqual(changes.slice(beforeChanges), [false], "failed buffering never reports successful playback");
-      assert.equal(item.title, "时间");
-    }
-    const count = messages.length;
-    const silent = controller.play(item, surface, { reportError: false });
-    rejectPlay(Error("decode"));
-    assert.equal(await silent, false);
-    assert.equal(messages.length, count);
-    const stale = controller.play(item, surface);
-    controller.stop();
-    rejectPlay(Error("late decode"));
-    assert.equal(await stale, false);
-    assert.equal(messages.length, count);
-  } finally {
-    controller.dispose();
   }
 });
 
@@ -801,40 +530,9 @@ test("real app fixed feedback and unavailable module titles switch languages wit
     const clock = (error = "", saved = !error) => receive({
       version: 1, type: "settings", clock: { ...initialState().clock }, error, saved,
     });
-    let wallpaperRevision = 0;
-    const wallpaper = fields => receive({
-      version: 1, type: "wallpaper-state", ...initialState().wallpaper,
-      revision: wallpaperRevision++, playerAvailable: true, catalogStatus: "ready",
-      library: [{ id: "local-1", title: "时间", kind: "video", thumbnail: "",
-        url: "https://lume-wallpaper.local/feedback.mp4", bytes: 2048, missing: false }],
-      ...fields,
-    });
     find('[data-view="desktopBeauty"]').click();
     find('[data-open="widgets"]').click();
-    find('[data-open="music"]').click();
-    await import("../music-entry.js");
-    for(let index=0;index<8;index++)await Promise.resolve();
-    const beforeLanguage = commands.length;
-    for (const value of ["zh-CN", "en", "zh-CN"]) {
-      language(value);
-      const english=value==="en";
-      assert.equal(find("[data-titlebar-music]").getAttribute("aria-label"),english?"Wallpaper":"壁纸");
-      find("[data-titlebar-music]").click();
-      assert.equal(document.querySelector(".MusicRoot"),null,"titlebar leaves the music surface");
-      assert.equal(find("[data-titlebar-music]").getAttribute("aria-label"),english?"Music":"音乐");
-      find("[data-titlebar-music]").click();
-      await import("../music-entry.js");
-      for(let index=0;index<8;index++)await Promise.resolve();
-      assert.ok(find(".MusicRoot"),"titlebar re-enters the music surface");
-      assert.equal(find("[data-titlebar-music]").getAttribute("aria-label"),english?"Wallpaper":"壁纸");
-      assert.doesNotMatch(find("#notice").textContent, /Music is not yet available|音乐暂未接入/);
-    }
-    const lifecycle=commands.slice(beforeLanguage).filter(command=>command?.scope==="music").map(command=>command.action);
-    assert.equal(lifecycle.filter(action=>action==="open").length,3);
-    assert.equal(lifecycle.filter(action=>action==="close").length,3);
-    navigate("clock");
-    find('[data-action="back"]').click();
-    const unknown = find('[data-open="music"]');
+    const unknown = find('[data-open="clock"]');
     unknown.dataset.open = "unknown-module";
     unknown.click();
     for (const value of ["en", "zh-CN"]) {
@@ -897,36 +595,6 @@ test("real app fixed feedback and unavailable module titles switch languages wit
       assert.equal(find("#notice").hidden, true, "inline component errors suppress global notifications");
       find('[data-action="back"]').click();
       find('[data-action="back"]').click();
-      wallpaper();
-      find('[data-view="wallpaperLocal"]').click();
-      for (const [length, chinese, translated] of [
-        [1, "无法接收拖入的文件，请使用添加壁纸或更新 WebView2 Runtime", "Could not receive dropped files. Use Add wallpaper or update WebView2 Runtime."],
-        [33, "一次最多导入 32 个壁纸文件", "You can import up to 32 wallpaper files at a time."],
-      ]) {
-        const drop = new Event("drop", { bubbles: true, cancelable: true }), count = commands.length;
-        Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], files: Array.from({ length }, () => ({})) } });
-        find('[data-wallpaper-drop-zone="local"]').dispatchEvent(drop);
-        notice(english ? translated : chinese);
-        assert.equal(commands.length, count, "rejected drops do not start an import");
-      }
-      offline(true);
-      find('[data-wallpaper-id="local-1"][data-wallpaper-source="local"]').click();
-      notice(english ? "Host disconnected. Preview playback is unavailable." : "宿主未连接，无法播放预览");
-      assert.equal(find("h2").textContent, "时间", "the user wallpaper name is not the localized Clock label");
-      offline(false);
-      find(".wallpaper-preview-video").dispatchEvent(new Event("error"));
-      notice(english ? "Preview playback failed. Check the network or media file." : "预览播放失败，请检查网络或媒体文件");
-      find('[data-wallpaper-action="preview"]').click();
-      wallpaper({ error: "WALLPAPER_CATALOG_CACHED" });
-      notice(english ? "Wallpaper preview is temporarily unavailable. Please try again." : "壁纸预览暂时不可用，请重试");
-      find('[data-wallpaper-action="remove"]').click();
-      assert.deepEqual(commands.at(-1), { version: 1, scope: "wallpaper", action: "remove", id: "local-1" });
-      wallpaper({ library: [] });
-      notice(english ? "Wallpaper removed from My wallpapers." : "壁纸已从我的壁纸移除");
-      assert.ok(find(".wallpaper-library"), "confirmed removal still returns to the original library");
-      wallpaper({ library: [], error: "后台：天气 & <我的收藏>" });
-      assert.equal(find(".wallpaper-inline-notice").textContent,
-        `${english ? "Wallpaper operation failed: " : "壁纸操作失败："}后台：天气 & <我的收藏>`);
     }
   });
 });

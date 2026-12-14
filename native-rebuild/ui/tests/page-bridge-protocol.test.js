@@ -24,6 +24,13 @@ const delay = source.match(/delayPrefix = L"(v1\|[^"]*\|)";[\s\S]*?if \(delay < 
 numeric.push({prefix: delay[1], min: Number(delay[2]), max: Number(delay[3])});
 // Drops carry files and go through postMessageWithAdditionalObjects, not send().
 const dropMessages = ['v1|wallpaper|dropFiles', 'v1|music|dropFiles'];
+// Music and wallpaper were removed from the page; the host table still lists
+// these until the native follow-up removes them. Only these exact entries may
+// be skipped; every other command keeps the strict assertion below.
+const removedCommands = new Set([
+  ...dropMessages,
+  'v1|window|dropzone-music',
+]);
 
 const hostAccepts = message => exact.has(message) || numeric.some(({prefix, min, max}) => {
   if (!message.startsWith(prefix)) return false;
@@ -61,7 +68,7 @@ test('the C++ table was read', () => {
 
 test('every exact host command can be sent by the page', () => {
   for (const message of exact) {
-    if (dropMessages.includes(message)) continue;
+    if (removedCommands.has(message)) continue;
     assert.equal(pageSends(toParts(message)), message, message);
   }
 });

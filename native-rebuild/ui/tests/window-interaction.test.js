@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { isWindowDragTarget } from "../window-interaction.js";
-import { home, catalog, library, search, wallpaperDetail } from "../pages.js";
+import { home, catalog, search } from "../pages.js";
 import { initialState } from "../state.js";
 import { settingsFrame } from "../settings-frame.js";
 
@@ -40,25 +40,10 @@ function expectTargets(root, selectors, expected) {
   }
 }
 
-function wallpaperState(view = "home") {
+function homeState(view = "home") {
   const state = initialState();
-  const item = {
-    id: "official-1", title: "Wallpaper", kind: "video",
-    thumbnail: "https://static.lumedesktop.com/cover.jpg",
-    url: "https://static.lumedesktop.com/wallpaper.mp4",
-    width: 1920, height: 1080, bytes: 1024, libraryId: "",
-  };
   state.view = view;
-  state.query = view === "search" ? "Wallpaper" : "";
-  state.wallpaperStatus = "ready";
-  state.wallpaper.catalogStatus = "ready";
-  state.wallpaper.catalog = [item, { ...item, id: "official-2" }];
-  state.wallpaper.library = [{ ...item, id: "local-1", missing: false }];
-  state.wallpaperSelection = { source: "official", id: item.id };
-  state.wallpaper.displays = [{
-    id: "1", name: "Display", width: 1920, height: 1080, primary: true,
-    wallpaperId: "", state: "stopped", fit: "cover", volume: 0,
-  }];
+  state.query = view === "search" ? "Weather" : "";
   return state;
 }
 
@@ -73,7 +58,7 @@ test("non-DOM values cannot start a window drag", () => {
 });
 
 domTest("home background and toolbar gaps are explicit drag surfaces", (t) => {
-  const { root } = mount(t, home(wallpaperState()));
+  const { root } = mount(t, home(homeState()));
   assert.equal(isWindowDragTarget(root), true);
   expectTargets(root, [
     ".HomeRoot", ".HomeHero", ".HomeHero > .preview", ".preview-image",
@@ -100,44 +85,14 @@ for (const widgets of [false, true]) {
   });
 }
 
-for (const view of ["wallpaperLocal", "wallpaperOfficial"]) {
-  domTest(`${view} margins drag but filters, cards, scrollbars and pagination do not`, (t) => {
-    const { root } = mount(t, library(wallpaperState(view)));
-    expectTargets(root, [
-      ".ExperienceRoot", ".MarketShell", ".WallpaperLibraryLayout",
-      ".ModuleToolbar", ".toolbar-side", ".wallpaper-library-footer",
-    ], true);
-    expectTargets(root, [
-      ".wallpaper-select", ".wallpaper-select-trigger span", ".wallpaper-select-menu",
-      ".wallpaper-grid", ".wallpaper-card", ".wallpaper-card-placeholder",
-      ".CardTitle", ".wallpaper-pagination", ".wallpaper-page-list",
-      ".wallpaper-page-summary", "#wallpaper-page-jump",
-    ], false);
-  });
-}
-
 domTest("search margins and header gaps drag without claiming results or the search field", (t) => {
-  const { root } = mount(t, search(wallpaperState("search")));
+  const { root } = mount(t, search(homeState("search")));
   expectTargets(root, [
     ".ExperienceRoot", ".MarketShell", ".SearchResultsLayout", ".SearchResultsHead",
   ], true);
   expectTargets(root, [
-    ".wallpaper-grid", ".wallpaper-card", ".ModuleSearch", ".ModuleSearch svg",
-    ".SearchInput", ".wallpaper-pagination", ".availability",
-  ], false);
-});
-
-domTest("wallpaper detail media, action bar, target menu and sidebar remain non-draggable", (t) => {
-  const state = wallpaperState("wallpaperDetail");
-  state.wallpaperPanel = "targets";
-  const { root } = mount(t, wallpaperDetail(state));
-  expectTargets(root, [".HomeRoot"], true);
-  expectTargets(root, [
-    ".wallpaper-detail-media", ".wallpaper-detail-poster", ".wallpaper-preview-video",
-    ".wallpaper-detail-shade", ".wallpaper-detail-bar", ".wallpaper-detail-info",
-    ".wallpaper-detail-title", ".wallpaper-detail-meta", ".wallpaper-detail-actions",
-    ".wallpaper-detail-target-menu", ".wallpaper-info-sidebar", ".wallpaper-info-meta",
-    ".wallpaper-detail-notice",
+    ".CardGrid", ".Card", ".ModuleSearch", ".ModuleSearch svg",
+    ".SearchInput", ".availability",
   ], false);
 });
 
@@ -171,10 +126,7 @@ domTest("preview classes outside the home background cannot opt content into dra
 
 const blockedRegions = [
   "HomeModuleTabs", "ModuleSearch", "HomeDots", "HomeHoverOverlay",
-  "Card", "wallpaper-card", "CardGrid", "wallpaper-grid", "settings",
-  "wallpaper-detail-media", "wallpaper-detail-bar", "wallpaper-info-sidebar",
-  "wallpaper-info-meta", "wallpaper-select", "wallpaper-select-menu",
-  "wallpaper-pagination", "wallpaper-detail-target-menu", "lume-titlebar__controls",
+  "Card", "CardGrid", "settings", "lume-titlebar__controls",
 ];
 domTest("interaction regions override allowed classes on both the target and its ancestors", (t) => {
   const { root } = mount(t, blockedRegions.map(name => `

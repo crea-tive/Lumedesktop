@@ -6,16 +6,10 @@ const groups=[
   {selector:'.application-settings__nav',items:'button[data-settings-section]',selected:'.active',name:'application-navigation',fill:'var(--beauty-accent)',duration:230},
   {selector:'.island-appearance__segments',items:'button',selected:'[aria-pressed="true"]',name:'island-segment',fill:'var(--beauty-accent)',duration:210},
   {selector:'.island-home__preview-stage-modes',items:'button',selected:'[aria-pressed="true"]',name:'island-preview',duration:210},
-  {selector:'.MusicSidebar',items:'.MusicNavItem',selected:'.is-active',name:'music-navigation',duration:230},
-  {selector:'.MusicPanelTabs',items:'button',selected:'[aria-pressed="true"]',name:'music-panel',duration:200},
-  {selector:'.MusicRailTabs',items:'button',selected:'[aria-selected="true"]',name:'music-rail',duration:200},
-  {selector:'.MusicPlaylistTabs',items:'button[data-music-playlist-group]',selected:'[aria-pressed="true"]',name:'music-playlist',line:true,duration:190},
 ];
 const groupSelector=groups.map(group=>group.selector).join(',');
-const menuSelector='.setting-select-options,.wallpaper-select-menu,.settings-choice-popup,.cc-menu,.lume-titlebar__account-menu,'+
-  '.wallpaper-detail-target-menu,.MusicVisualizerMenu,.MusicBackgroundSourceMenu,.MusicAudioQualityMenu,.MusicVolumePopover';
-const selectionKeys=['view','tab','settingsSection','value','islandShape','islandScreen','islandExpansion','islandPreviewMode',
-  'musicNav','musicPanelTab','musicRailTab','musicPlaylistGroup'];
+const menuSelector='.setting-select-options,.settings-choice-popup,.cc-menu,.lume-titlebar__account-menu';
+const selectionKeys=['view','tab','settingsSection','value','islandShape','islandScreen','islandExpansion','islandPreviewMode'];
 const easing='cubic-bezier(.2,.8,.2,1)';
 const identity=(item,index)=>selectionKeys.map(key=>item.dataset[key]).find(value=>value!==undefined)??(item.id||String(index));
 const visible=element=>element.isConnected&&element.getBoundingClientRect().width>0&&element.getBoundingClientRect().height>0;
@@ -92,7 +86,7 @@ export function mountInteractionMotion(root){
       const trigger=[...root.querySelectorAll('[aria-controls]')].find(item=>item.getAttribute('aria-controls')===menu.id);
       if(trigger)return trigger;
     }
-    return menu.parentElement?.querySelector('[aria-expanded],.wallpaper-apply')||menu.previousElementSibling;
+    return menu.parentElement?.querySelector('[aria-expanded]')||menu.previousElementSibling;
   }
   function entrance(menu){
     const box=menu.getBoundingClientRect(),anchor=anchorFor(menu)?.getBoundingClientRect();
@@ -152,7 +146,7 @@ export function mountInteractionMotion(root){
   const observer=new window.MutationObserver(records=>{
     if(records.some(record=>record.type==='attributes'?
       record.oldValue!==record.target.getAttribute(record.attributeName)&&
-        (record.target.matches(menuSelector+',.application-settings,.MusicRoot,.settings')||!!record.target.closest(groupSelector)):
+        (record.target.matches(menuSelector+',.application-settings,.settings')||!!record.target.closest(groupSelector)):
       [...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1&&!node.hasAttribute('data-lume-motion-indicator')&&
         (record.target.closest(groupSelector)||node.matches(groupSelector+','+menuSelector)||node.querySelector(groupSelector+','+menuSelector)))))schedule();
   });

@@ -14,7 +14,6 @@ import { mountTitlebar } from "./titlebar.js";
 import {
   home,
   catalog,
-  syncMusicDesktopControls,
   search,
   unavailablePage,
 } from "./pages.js";
@@ -33,13 +32,11 @@ import {mountIslandTools} from './island-tools.js';
 import {mountGlassSettings} from './glass-settings.js';
 import { modules, widgets, localizedItem } from "./catalog.js";
 import { isWindowDragTarget } from "./window-interaction.js";
-import { mountMusicDrop } from "./music-drop.js";
 import { mountApplicationSettings } from "./application-settings.js";
 import { createNoticeController } from "./notice.js";
 import { createLumeModalController } from "./lume-modal.js";
 import { createDailyUpdateReminder } from "./daily-update-reminder.js";
 import { setLanguage, t } from "./localization.js";
-import { initialMusicState, normalizeMusicState, applyMusicLyrics, applyMusicScore } from "./music-runtime-state.js";
 import { DIAGNOSTICS_ENABLED, createDiagnosticsRecorder, buildDiagnosticReport, diagnosticReportText } from "./diagnostics.js";
 const bridge = createBridge();
 const diagnosticsRecorder = createDiagnosticsRecorder({enabled:DIAGNOSTICS_ENABLED});
@@ -63,16 +60,6 @@ const diagnostics = {
   text: diagnosticReportText,
 };
 let state = initialState(),
-  musicState = initialMusicState(),
-  musicLyricsRequestKey = "",
-  musicNativeVisible = null,
-  musicViewState = null,
-  musicDesktopState = {enabled:false,pending:false},
-  musicDesktopPromise = null,
-  musicDesktopController = null,
-  musicRuntime = null,
-  musicRuntimePromise = null,
-  musicOpenGeneration = 0,
   unavailableTitle = "",
   tab = "settings",
   activeDropZone = "",
@@ -83,20 +70,6 @@ const content = document.querySelector("#content"),
   notice = document.querySelector("#notice");
 const interactionMotion=mountInteractionMotion(app);
 const notices = createNoticeController(notice);
-function exitMusicFullscreen() {
-  if(!state.fullscreen)return false;
-  bridge.send('window','maximize');
-  return true;
-}
-const unmountMusicDrop=mountMusicDrop(document,{
-  isEnabled:()=>state.view==="music",
-  onError:text=>showNotice(text==="一次最多导入 32 个音乐文件"
-    ? t("一次最多导入 32 个音乐文件","You can import up to 32 music files at a time.") : text),
-  onFiles:files=>{
-    if (bridge.musicDropFiles(files)) notices.dismiss();
-    else showNotice(t("无法接收拖入的音乐文件，请使用导入本地音乐或更新 WebView2 Runtime","Could not receive music files. Use Import local music or update WebView2 Runtime."));
-  },
-});
 const visibilityCleanup=createVisibilityCleanup(
   releaseHiddenPageResources,
   generation=>bridge.lifecycle("cleanup",generation),
@@ -160,10 +133,7 @@ const titlebar = mountTitlebar(
   document.querySelector("#titlebar"),
   bridge,
   notify,
-  { onSettings: showApplicationSettings, onMusic: () => {
-    if(state.view!=="music"&&musicViewState?.screen==="desktop")musicViewState={...musicViewState,screen:"home"};
-    dispatch(state.view==="music"?{type:"music-leave"}:{type:"navigate",view:"music"});
-  }, onLogout: () => applicationSettings.logout() },
+  { onSettings: showApplicationSettings, onLogout: () => applicationSettings.logout() },
 );
 const modal = createLumeModalController(document, {
   onLogin: () => showApplicationSettings("user"),
@@ -208,91 +178,6 @@ function showApplicationSettings(section = "general") {
   if (state.view === "applicationSettings") applicationSettings.show(applicationSettingsSection);
   else dispatch({ type: "navigate", view: "applicationSettings" });
 }
-function syncMusicDesktopState(value) {
-  musicDesktopState = {...value,pending:false};
-  syncMusicDesktopControls(content,musicDesktopState);
-}
-function ensureMusicDesktopController() {
-  if (musicDesktopController) return Promise.resolve(musicDesktopController);
-  if (!musicDesktopPromise) {
-    musicDesktopPromise = import('./music-desktop.js').then(({createMusicDesktop}) => {
-      const controller=createMusicDesktop({
-        send:(action,fields)=>bridge.musicDesktop(action,fields),
-        onChange:value=>syncMusicDesktopState(value),
-        onError:error=>showNotice(error==='smtc'
-          ? '系统媒体控制暂不可用，应用内播放不受影响' : '桌面音乐组件操作失败，请重试'),
-      });
-      if (musicDesktopState.type === 'music-desktop-state') controller.receive(musicDesktopState);
-      musicDesktopController=controller;
-      return controller;
-    });
-  }
-  return musicDesktopPromise;
-}
-// Music immersive mode tucks the window bar away like fullscreen does, only on the music page.
-let musicImmersive=false;
-function syncTitlebarImmersive() {titlebar.setImmersive(state.view==="music"&&musicImmersive);}
-function loadMusicRuntime() {
-  if (musicRuntime) return Promise.resolve(musicRuntime);
-  if (!musicRuntimePromise) {
-    musicRuntimePromise = import('./music-entry.js').then(({createMusicRuntime}) => {
-      const runtime=createMusicRuntime({
-        bridge,content,showNotice,translate:t,
-        syncDesktopControls:syncMusicDesktopState,onExitFullscreen:exitMusicFullscreen,
-        onImmersiveChange:value=>{musicImmersive=value;syncTitlebarImmersive();},
-        initialDesktopState:musicDesktopState,initialViewState:musicViewState,
-      });
-      runtime.setCloseAndNavigate(()=>dispatch({type:'music-leave'}));
-      return runtime;
-    });
-  }
-  return musicRuntimePromise;
-}
-function openMusicDesktopSettings() {
-  musicViewState={...musicViewState,screen:'desktop'};
-  musicRuntime?.setViewState(musicViewState);
-  dispatch({type:'navigate',view:'music'});
-}
-function openMusicPage() {
-  if (musicRuntime) {
-    musicRuntime.render(musicState);
-    updateVisibility();
-    return Promise.resolve(true);
-  }
-  const generation=++musicOpenGeneration;
-  return loadMusicRuntime().then(runtime=>{
-    if(generation!==musicOpenGeneration || state.view!=='music') {
-      runtime.dispose();
-      return false;
-    }
-    musicRuntime=runtime;
-    runtime.render(musicState);
-    updateVisibility();
-    return true;
-  }).catch(error=>{
-    if(generation===musicOpenGeneration) showNotice(t('音乐模块加载失败，请重试','Could not load the music module. Please try again.'));
-    return false;
-  });
-}
-function closeMusicPage() {
-  ++musicOpenGeneration;
-  if (musicRuntime) {
-    musicViewState=musicRuntime.close(musicState) || musicViewState;
-    musicRuntime.dispose();
-    musicRuntime=null;
-  }
-  musicRuntimePromise=null;
-  musicState = {...musicState,lyrics:[]};
-  musicLyricsRequestKey = "";
-  musicNativeVisible = null;
-}
-function requestMusicLyrics() {
-  const track=musicState.current;
-  if(!musicRuntime || state.view!=="music" || !musicState.pageVisible || !state.visible || document.hidden || !track) return;
-  const key=`${musicState.session}:${track.id}:${track.source}`;
-  if(key===musicLyricsRequestKey) return;
-  if(bridge.music("loadLyrics",{session:musicState.session,id:track.id})) musicLyricsRequestKey=key;
-}
 function dispatch(event) {
   const previousState=state;
   state = reduce(state, event);
@@ -310,37 +195,7 @@ function dispatch(event) {
     return;
   }
   if (event.type==="host" && event.message.type==="account-state") return;
-  if(event.type==='host' && event.message.type==='music-desktop-state') {
-    musicDesktopState=event.message;
-    musicDesktopController?.receive(event.message);
-    syncMusicDesktopControls(content,musicDesktopState);
-    musicRuntime?.receive(event.message);
-    return;
-  }
-  if(event.type==='host' && musicRuntime?.receive(event.message)) return;
-  if (event.type === "host" && event.message.type === "music-state") {
-    const previousKey=musicState.current ? `${musicState.session}:${musicState.current.id}:${musicState.current.source}` : "";
-    musicState = normalizeMusicState(event.message, musicState);
-    musicRuntime?.updateMusicState(musicState);
-    if(previousKey!==`${musicState.session}:${musicState.current?.id || ""}:${musicState.current?.source || ""}`) musicLyricsRequestKey="";
-    requestMusicLyrics();
-    return;
-  }
   if (event.type === "host" && event.message.type === "resource-snapshot") {
-    return;
-  }
-  if (event.type === "host" && event.message.type === "music-score") {
-    if(musicRuntime) {
-      musicState=applyMusicScore(musicState,event.message);
-      musicRuntime.updateMusicState(musicState);
-    }
-    return;
-  }
-  if (event.type === "host" && event.message.type === "music-lyrics") {
-    if(musicRuntime) {
-      musicState=applyMusicLyrics(musicState,event.message);
-      musicRuntime.updateMusicState(musicState);
-    }
     return;
   }
   if (componentSettings.receive(event,previousState,state)) {
@@ -351,7 +206,6 @@ function dispatch(event) {
   } else if(state!==previousState) render();
 }
 function syncNotesControls() {
-  syncMusicDesktopControls(content, state.notes, "notes-toggle");
 }
 // The notes window is native; the card shows whether it or the desktop note is open.
 function receiveNotes(message) {
@@ -362,7 +216,6 @@ function render() {
   interactionMotion.capture();
   radialShortcut.cancel();
   dockSummonShortcut.cancel();
-  if (state.view !== "music") closeMusicPage();
   if (state.view !== "applicationSettings") applicationSettings.hide();
   app.classList.toggle("fullscreen", state.fullscreen);
   titlebar.update(state.fullscreen);
@@ -377,16 +230,13 @@ function render() {
       content.innerHTML = catalog(state, false);
       break;
     case "widgets":
-      content.innerHTML = catalog({...state,musicDesktop:musicDesktopState}, true);
+      content.innerHTML = catalog(state, true);
       break;
     case "dynamicIsland":
       content.innerHTML = componentSettings.render(state.view,{...state,...islandTools.getState()},tab);
       break;
-    case "music":
-      openMusicPage();
-      break;
     case "search":
-      content.innerHTML = search({...state,musicDesktop:musicDesktopState});
+      content.innerHTML = search(state);
       break;
     default: {
       const page=componentSettings.render(state.view,state,tab);
@@ -399,15 +249,14 @@ function render() {
   componentSettings.syncScopes(['radial','dock','dynamicIsland'],state);
   glass.sync();
   unmountChoice.refresh();
-  titlebar.setSurface(state.view==="music"?"music":"panel");
-  syncTitlebarImmersive();
+  titlebar.setSurface("panel");
   syncDropZone();
   updateVisibility();
 }
 function syncDropZone() {
-  const next=state.view==="music"?"music":"none";
+  const next="none";
   if (next === activeDropZone) return;
-  const action=next==="music"?"dropzone-music":"dropzone-none";
+  const action="dropzone-none";
   if (bridge.send("window",action)) activeDropZone=next;
 }
 function updateClock() {
@@ -424,12 +273,6 @@ function updateVisibility() {
   islandTools.setVisible(state.view==='dynamicIsland'&&tab==='tools'&&state.visible&&!document.hidden);
   const visible = document.visibilityState === "visible" && state.visible;
   if(!visible)radialShortcut.cancel();
-  musicRuntime?.setVisible(visible,musicState);
-  if(musicRuntime && musicNativeVisible!==visible) {
-    musicNativeVisible=visible;
-    if(!visible)musicLyricsRequestKey="";
-    if(visible)requestMusicLyrics();
-  }
   clockTimer.update({
     nativeVisible: state.visible,
     documentVisible: document.visibilityState === "visible",
@@ -453,7 +296,6 @@ content.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || button.disabled || button.getAttribute('aria-disabled')==='true') return;
   notices.dismiss();
-  if (button.closest("[data-music-root]")) return;
   if (button.dataset.view) {
     tab = button.dataset.view === "todayTodo" ? "todo" : button.dataset.view === "dock" ? "dock" : "settings";
     dispatch({ type: "navigate", view: button.dataset.view });
@@ -462,8 +304,7 @@ content.addEventListener("click", (event) => {
     dispatch({ type: "back" });
   } else if (button.dataset.open) {
     const id = button.dataset.open;
-    if(id==="music")openMusicDesktopSettings();
-    else if(id==="notes"){if(!bridge.notes("openWindow"))showNotice(t("便签暂不可用","Notes are unavailable"));}
+    if(id==="notes"){if(!bridge.notes("openWindow"))showNotice(t("便签暂不可用","Notes are unavailable"));}
     else if (["widgets", "clock", "calendar", "performance", "pomodoro", "countdown", "moments", "spectrum", "almanac", "todayTodo", "weather","organizer","icons","taskbar","minimize","radial","dock","dynamicIsland"].includes(id)) {
       if(id==="dynamicIsland")tab="home";
       else if(id==="todayTodo")tab="todo";
@@ -519,10 +360,6 @@ content.addEventListener("click", (event) => {
   } else if (button.dataset.dockPosition) {
     if(button.dataset.dockPosition!==state.dock.positionMode)request('dock','positionMode',button.dataset.dockPosition);
   } else if (componentCommands.action(button.dataset.action)) return;
-  else if (button.dataset.action === "music-toggle")
-    ensureMusicDesktopController().then(controller=>{
-      controller.setEnabled(!musicDesktopState.enabled);
-    });
   else if (button.dataset.action === "clear") {
     const input = button.closest("form").querySelector("input");
     input.value = "";
@@ -538,12 +375,6 @@ content.addEventListener("pointerdown", (event) => {
   if (event.button !== 0 || !isWindowDragTarget(event.target)) return;
   if (bridge.send("window", "drag")) event.preventDefault();
 }, true);
-document.addEventListener("keydown",event=>{
-  if(state.view==='music'&&event.key==='Escape'&&!event.defaultPrevented&&!event.repeat&&
-    !document.querySelector('dialog[open]')&&exitMusicFullscreen()){
-    event.preventDefault();
-  }
-});
 content.addEventListener("input", (event) => {
   if(event.target.matches('[data-island-hover-delay]')){
     if(event.target.disabled||event.target.getAttribute('aria-disabled')==='true')syncIslandControls(content,state);
@@ -667,7 +498,7 @@ const unsubscribe = bridge.subscribe((message) => {
   }
   if (message.type==="account-state") {
     dispatch({type:"host",message});
-    modal.syncAccount(state.wallpaperAccount.status === "signed-in");
+    modal.syncAccount(message.status === "signed-in");
   }
   if (message.type === "notes-state") {
     receiveNotes(message);
@@ -682,11 +513,6 @@ const unsubscribe = bridge.subscribe((message) => {
       showApplicationSettings(message.section);
       return;
     }
-    if(message.page==="music") {
-      if(message.section==="desktop"){openMusicDesktopSettings();return;}
-      dispatch({type:"navigate",view:"music"});
-      return;
-    }
     const isIsland=message.page==='dynamicIsland';
     const showIslandNotifications=isIsland&&message.section==='notifications';
     const showIslandStyle=isIsland&&message.section&&!showIslandNotifications;
@@ -694,7 +520,6 @@ const unsubscribe = bridge.subscribe((message) => {
     if(showIslandStyle)state={...state,islandStyleWidget:message.section};
     if (state.view !== message.page) {
       state = {...state, view:message.page, history:["icons","taskbar","minimize","radial","dock","dynamicIsland"].includes(message.page)?["home","desktopBeauty"]:["home","desktopBeauty","widgets"]};
-      state.musicReturn=null;
     }
     render();
     if(showIslandNotifications)sendIslandNotificationCommand({version:1,scope:'island-notifications',action:'snapshot'});
@@ -717,9 +542,6 @@ window.addEventListener("beforeunload", () => {
   todoBoards.dispose();
   notices.dispose();
   modal.dispose();
-  unmountMusicDrop();
-  closeMusicPage();
-  musicDesktopController?.dispose();
   unmountSelect();
   unmountOrganizerTitleEditor();
   unmountChoice();
