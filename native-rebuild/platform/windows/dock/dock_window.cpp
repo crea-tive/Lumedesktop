@@ -1500,11 +1500,17 @@ struct DockWindow::Impl {
                 self->previewPressed = self->PreviewHit({GET_X_LPARAM(l), GET_Y_LPARAM(l)});
                 return 0;
             case WM_LBUTTONUP: {
-                const auto handle = self->PreviewHit({GET_X_LPARAM(l), GET_Y_LPARAM(l)});
-                if (handle && handle == self->previewPressed) {
+                // A press that missed every card is not a click on one.
+                if (!self->previewPressed) return 0;
+                // The release decides which card. Requiring it to match the
+                // pressed card dropped clicks whenever the preview was rebuilt
+                // in between - a refresh under a summoned Dock does exactly
+                // that - so the card under the pointer is the one that counts.
+                const auto chosen = self->PreviewHit({GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+                if (chosen) {
                     self->HidePreview();
-                    if (self->ports.focusWindow) self->ports.focusWindow(handle);
-                    else dock_sources::FocusWindow(handle);
+                    if (self->ports.focusWindow) self->ports.focusWindow(chosen);
+                    else dock_sources::FocusWindow(chosen);
                 }
                 return 0;
             }

@@ -521,14 +521,17 @@ bool BringForward(HWND window, bool animateActivation) {
     restore(window);
     if (target != window) restore(target);
     if (SetForegroundWindow(target) || GetForegroundWindow() == target) return true;
-    // The foreground lock can refuse a request that came from the Dock click;
-    // join the input queue of the current foreground thread and retry once.
+    // The foreground lock refuses a request that did not come from the current
+    // foreground thread, which is what a click on the Dock is. Joining the
+    // target's own queue is what makes the retry succeed: the foreground can
+    // still be moving right after a summoned Dock withdraws, so attaching to
+    // whoever happens to own it at that instant is not reliable.
     const DWORD self = GetCurrentThreadId();
-    const DWORD foreground = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
-    const bool attached = foreground && foreground != self && AttachThreadInput(self, foreground, TRUE);
+    const DWORD owner = GetWindowThreadProcessId(target, nullptr);
+    const bool attached = owner && owner != self && AttachThreadInput(self, owner, TRUE);
     BringWindowToTop(target);
     SetForegroundWindow(target);
-    if (attached) AttachThreadInput(self, foreground, FALSE);
+    if (attached) AttachThreadInput(self, owner, FALSE);
     if (GetForegroundWindow() == target || GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) == window) return true;
     return IsWindowVisible(target) && !IsIconic(target) && !IsIconic(window);
 }
