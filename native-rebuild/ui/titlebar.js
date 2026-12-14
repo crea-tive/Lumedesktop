@@ -13,8 +13,8 @@ labels['zh-TW']=Object.fromEntries(Object.entries(labels['zh-CN']).map(([key,val
 /**
  * update(fullscreen) 保持旧接口；setLanguage('zh-CN'|'en')。
  * onSettings(section) 负责主页面导航。
- * setSurface()/setImmersive()/updateAccount()/setAccountBusy() 为兼容 app.js 的保留空壳：
- * 音乐入口与账号模块已移除，这些方法不再产生界面效果。
+ * setSurface()/setImmersive() 为兼容 app.js 的保留空壳：
+ * 音乐入口与账号模块已移除，setSurface() 不再产生界面效果。
  * dispose() 幂等释放文档/窗口事件及 DOM。
  */
 export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
@@ -92,9 +92,7 @@ export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
     },
     setSurface() {},
     setImmersive(value) {if(disposed)return;immersive=!!value;visible();},
-    updateAccount(){return false;},
     setLanguage(value) {if(disposed)return;language=['en','zh-TW'].includes(value)?value:'zh-CN';sync();},
-    setAccountBusy() {},
     dispose() {
       if(disposed)return;
       disposed=true;

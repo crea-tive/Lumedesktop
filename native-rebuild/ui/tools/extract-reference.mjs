@@ -90,7 +90,7 @@ const titleCss = titlebar
   )
   .replaceAll("${LINE_HEIGHT}", "22.001px");
 fs.writeFileSync(output + "/titlebar.css", titleCss);
-const icons = ["USER_ICON_PATH", "GEAR_ICON_PATH", "MUSIC_ICON_PATH"]
+const icons = ["GEAR_ICON_PATH"]
   .map(
     (name) =>
       `export const ${name} = '${titlebar.match(new RegExp("const " + name + " = '([^']+)'"))[1]}';`,

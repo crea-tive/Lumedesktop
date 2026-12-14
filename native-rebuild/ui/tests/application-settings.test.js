@@ -24,7 +24,6 @@ test('独立设置模块验证固定快照，不接受旧更新协议或凭据',
   const shared=readFileSync(new URL('../settings-frame.css',import.meta.url),'utf8');
   assert.match(shared,/\.settings--sidebar, \.application-settings\s*\{/);
   assert.doesNotMatch(css,/grid-template-columns:\s*(?:220|190)px/,'application settings reuse the shared responsive sidebar');
-  assert.match(css,/width:\s*88px/);
   assert.equal(isApplicationSettingsSnapshot({...message,uiTheme:'light-blue'}),true,'旧云白快照的其他设置仍可读取');
   assert.match(await readFileSync(new URL('../application-settings.js',import.meta.url),'utf8'),/data-setting="autostart"/);
   assert.doesNotMatch(await readFileSync(new URL('../application-settings.js',import.meta.url),'utf8'),/data-support-note/);
@@ -37,7 +36,7 @@ test('设置 DOM 的 pending、语言、返回与更新兼容性回归',t=>{
   assert.equal(result.status,0,result.stdout+result.stderr);
   t.diagnostic(result.stdout.trim());
 });
-test('真实浏览器验证标题栏鼠标退出、头像回退及五种尺寸设置页面',{
+test('真实浏览器验证设置页面布局、语言切换和五种尺寸',{
   skip:process.env.LUME_UI_BROWSER_TESTS!=='1',
 },()=>{
   const playwright=process.env.LUME_PLAYWRIGHT_DIR ||

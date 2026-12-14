@@ -22,9 +22,6 @@ function nativeFixture({theme}) {
     postMessage(command) {
       if(command==='v1|ready')queueMicrotask(()=>{
         emit(settings);emit(dock);
-        emit({version:1,type:'wallpaper-state',revision:1,status:'idle',error:'',loadStatus:'fresh',
-          playerAvailable:true,catalogStatus:'ready',catalogError:'',likedIds:[],catalog:[],library:[],displays:[],
-          download:{id:'',status:'idle',received:0,total:0,error:''},pauseFullscreen:false});
       });
       if(command?.scope==='app-settings'&&command.action==='snapshot')queueMicrotask(()=>emit(settings));
     }}};
@@ -46,7 +43,7 @@ test('production pages preserve transparent corners and native slider fill at ev
       await page.addInitScript(nativeFixture,{theme});await page.goto(harness.origin);
       assert.equal(await page.evaluate(()=>document.documentElement.dataset.uiTheme),'dark-violet');
       await page.evaluate(()=>document.fonts.ready);
-      for(const route of ['home','wallpaperLocal','desktopBeauty','applicationSettings','dock','dynamicIsland']) {
+      for(const route of ['home','desktopBeauty','applicationSettings','dock','dynamicIsland']) {
         if(route!=='home')await page.evaluate(route=>surfaceFixture.emit({version:1,type:'navigate',page:route,
           ...(route==='applicationSettings'?{section:'general'}:{})}),route);
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

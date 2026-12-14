@@ -1,6 +1,6 @@
 # 设置与账号图标来源
 
-本声明覆盖 `application-settings.js`、`account.js` 和 `titlebar.js` 使用的图标，
+本声明覆盖 `application-settings.js`、`titlebar.js` 和 `lume-modal.js` 使用的图标，
 包括从 `icons.js` 复用的静态路径。核验日期：2026-09-29。
 以下历史相对路径均以只读目录 `H:/refactor/history/lume1.0.1/` 为根。
 
@@ -28,7 +28,7 @@ SVG 路径即使来自 JS 包，仍属于图标数据，不能因此改记为仅
 
 ### 使用清单
 
-已逐一核对下面 10 个图标，当前路径和 viewBox 尺寸与历史 7.1.0 包一致。
+已逐一核对下面 6 个图标，当前路径和 viewBox 尺寸与历史 7.1.0 包一致。
 只调整了显示尺寸、CSS 颜色、`currentColor` 填充和无障碍 SVG 包装，
 没有重绘图标，也没有复制 Font Awesome React 组件或运行时。
 
@@ -38,12 +38,8 @@ SVG 路径即使来自 JS 包，仍属于图标数据，不能因此改记为仅
 | `faUserGear` | `user-gear` | 设置侧栏：用户设置 | 640×512 |
 | `faRocket` | `rocket` | 设置侧栏：开机启动 | 512×512 |
 | `faInfoCircle`，别名对应 `faCircleInfo` | `circle-info` | 设置侧栏：关于 | 512×512 |
-| `faCamera` | `camera` | 账号：更换头像 | 512×512 |
-| `faRotate` | `rotate` | 账号：刷新；关于：检查更新 | 512×512 |
-| `faRightFromBracket` | `right-from-bracket` | 账号：退出登录 | 512×512 |
-| `faCircleUser` | `circle-user` | 用户设置中的未登录账号图标，复用 `icons.js` | 512×512 |
+| `faRotate` | `rotate` | 关于：检查更新（`icons.js` 的 `REFRESH_ICON`） | 512×512 |
 | `faGear` | `gear` | 标题栏：设置，复用 `icons.js` | 512×512 |
-| `faMusic` | `music` | 标题栏：音乐，复用 `icons.js` | 512×512 |
 
 原版实际入口：
 
@@ -71,25 +67,24 @@ SVG 路径即使来自 JS 包，仍属于图标数据，不能因此改记为仅
 
 `bff5a94c7f7426c68aafce96a8f1e5ce9736d3da482e5f1e8d00570898f6e517`
 
-当前 `account.js` 的 `VIP_BADGE_URL` 将原图经
+原账号页（已随 UI 裁剪移除）的 `VIP_BADGE_URL` 曾将原图经
 `sharp(original).resize(48, 48).webp({quality: 90})` 缩放、重新编码后内嵌为
 `data:image/webp;base64`。已复核重新转换结果与内嵌字节完全一致；
 没有替换或重新设计图案。内嵌文件为 48×48、1,454 字节，SHA-256：
 
 `062a7ad7eb2f98eb6ff23dc80c80ca1f20eeec845561f7a590548c12a17464e2`
 
-账号页按 24×24 显示，标题栏按 12×12 显示。图片通过现有 JS 随包，
-运行时不从历史目录或网络读取。
+原账号页按 24×24 显示，原标题栏按 12×12 显示。账号页与标题栏头像已随裁剪移除，
+本文件仅保留来源记录。
 
 ### Lume 标志
 
-`account.js` 的 `LUME_LOGO` 来自：
+`icons.js` 的 `LUME_LOGO` 来自：
 
 `src/vscode-windhawk-ui/apps/vscode-windhawk-ui/src/app/panel/assets/logo-white.svg`
 
 保留原 `path` 和 512×512 viewBox，将白色填充改为 `currentColor`，
-用于账号默认头像、标题栏默认头像和关于页标志。标题栏复用同一份本地标志，
-没有设置头像或头像加载失败时显示；不新增远程图片请求。
+用于关于页和弹窗品牌标志。
 
 ### 图片授权边界
 

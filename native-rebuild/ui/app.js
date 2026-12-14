@@ -133,10 +133,9 @@ const titlebar = mountTitlebar(
   document.querySelector("#titlebar"),
   bridge,
   notify,
-  { onSettings: showApplicationSettings, onLogout: () => applicationSettings.logout() },
+  { onSettings: showApplicationSettings },
 );
 const modal = createLumeModalController(document, {
-  onLogin: () => showApplicationSettings("user"),
   onUpdateDownload: () => {
     const accepted = applicationSettings.downloadUpdate();
     if (!accepted)
@@ -163,7 +162,6 @@ const applicationSettings = mountApplicationSettings(content, {
     modal.syncUpdate(update, busy, false);
     dailyUpdateReminder.observe(update, busy, updateReminders);
   },
-  onAccountBusyChange: (busy) => titlebar.setAccountBusy(busy),
   onBack: () => dispatch({ type: "back" }),
   onLanguage: (language) => {
     setLanguage(language);
@@ -174,7 +172,7 @@ const applicationSettings = mountApplicationSettings(content, {
   },
 });
 function showApplicationSettings(section = "general") {
-  applicationSettingsSection = ["general", "user", "diagnostics", "support", "about"].includes(section) ? section : "general";
+  applicationSettingsSection = ["general", "diagnostics", "support", "about"].includes(section) ? section : "general";
   if (state.view === "applicationSettings") applicationSettings.show(applicationSettingsSection);
   else dispatch({ type: "navigate", view: "applicationSettings" });
 }
@@ -194,7 +192,6 @@ function dispatch(event) {
       !content.querySelector('[data-settings-scope="dynamicIsland"]'))showNotice(islandStatus(state));
     return;
   }
-  if (event.type==="host" && event.message.type==="account-state") return;
   if (event.type === "host" && event.message.type === "resource-snapshot") {
     return;
   }
@@ -205,12 +202,9 @@ function dispatch(event) {
     titlebar.update(state.fullscreen);
   } else if(state!==previousState) render();
 }
-function syncNotesControls() {
-}
 // The notes window is native; the card shows whether it or the desktop note is open.
 function receiveNotes(message) {
   state = {...state, notes:{enabled:message.enabled || message.windowOpen, pending:false}};
-  syncNotesControls();
 }
 function render() {
   interactionMotion.capture();
@@ -320,7 +314,6 @@ content.addEventListener("click", (event) => {
   } else if (button.dataset.action === "notes-toggle") {
     if (!state.notes.pending && bridge.notes("setActive", {value:!state.notes.enabled})) {
       state = {...state, notes:{...state.notes, pending:true}};
-      syncNotesControls();
     }
   } else if(button.dataset.islandStyleWidget){
     if(islandStyleWidgets.includes(button.dataset.islandStyleWidget)){
@@ -496,19 +489,12 @@ const unsubscribe = bridge.subscribe((message) => {
     modal.showUpdateResult(message);
     return;
   }
-  if (message.type==="account-state") {
-    dispatch({type:"host",message});
-    modal.syncAccount(message.status === "signed-in");
-  }
   if (message.type === "notes-state") {
     receiveNotes(message);
     return;
   }
-  if (applicationSettings.handleMessage(message)) {
-    if (message.type === "account-state") {
-      titlebar.updateAccount(message);
-    }
-  } else if (message.type === "navigate") {
+  if (applicationSettings.handleMessage(message)) return;
+  if (message.type === "navigate") {
     if (message.page === "applicationSettings") {
       showApplicationSettings(message.section);
       return;

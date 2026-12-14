@@ -296,7 +296,7 @@ function sanitizeHealthMap(value) {
   return result;
 }
 
-// Normal states (empty library, restoring account, cached wallpaper catalog,
+// Normal states (empty library, restoring account, cached catalog,
 // a superseded taskbar request) are not failures and are not kept as events.
 function meaningfulDetails(type, details) {
   if (details.kind === "effect-mismatch") return true;
@@ -512,7 +512,7 @@ export function buildDiagnosticReport({
     health: sanitizeHealthMap(health),
     native: nativeReport,
     mismatches: reportMismatches,
-    privacy: "仅包含应用版本、运行环境摘要、错误类型和用户主动填写的问题描述；不会自动上传账号、令牌、Cookie、完整文件路径、URL 或壁纸内容。",
+    privacy: "仅包含应用版本、运行环境摘要、错误类型和用户主动填写的问题描述；不会自动上传账号、令牌、Cookie、完整文件路径或 URL。",
   };
 }
 

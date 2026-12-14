@@ -26,9 +26,7 @@ function installHost({defaults,theme}) {
     postMessage(command) {
       commands.push(command);
       if(command==='v1|ready')queueMicrotask(()=>{
-        [settings,dock,island,notifications,{version:1,type:'wallpaper-state',revision:1,status:'idle',error:'',loadStatus:'fresh',
-          playerAvailable:true,catalogStatus:'ready',catalogError:'',likedIds:[],catalog:[],library:[],displays:[],
-          download:{id:'',status:'idle',received:0,total:0,error:''},pauseFullscreen:false}].forEach(emit);
+        [settings,dock,island,notifications].forEach(emit);
       });
       if(typeof command==='string'&&command.startsWith('v1|dock|'))setTimeout(()=>{
         const [,,key,raw]=command.split('|');dock={...dock,[key]:raw==='true',result:'applied',saved:true};

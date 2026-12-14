@@ -1,6 +1,7 @@
 # Lume Desktop 个人版 · 交接文档（第二轮）
 
 > 生成时间：2026-12-14 22:20 (Asia/Shanghai)
+> 最近更新：2026-12-15（P1 完成后的 Batch1-5 收尾）
 > 前任文档：`HANDOFF.md`（2026-12-11，630 行，讲的是初始裁剪需求与方案）
 > 本文档讲的是**裁剪完成后的 bug 修复阶段**，两份配合看。
 > 本文件是**当前唯一可信现状**；旧对话中的记忆、口述、推断一律以本文件为准。
@@ -23,7 +24,8 @@
 
 ```
 工作目录：C:\project\lumedesktop
-当前分支：trim-account-wallpaper-music   (HEAD = 7bfb044)
+当前分支：strip-music-wallpaper-account   (基于 59a2612；已提交 59f25d4 = P1 UI 删除)
+本轮 Batch1-5 收尾提交由 lead 在审查后统一生成，以 `git log` 为准
 
 origin  https://github.com/HloongDev/Lumedesktop.git    # 原作者，只 fetch，不 push
 mine    git@github.com:crea-tive/Lumedesktop.git        # 自己的 fork，推这里
@@ -34,7 +36,7 @@ mine    git@github.com:crea-tive/Lumedesktop.git        # 自己的 fork，推�
 日常命令：
 
 ```powershell
-git push mine trim-account-wallpaper-music     # 备份当前工作
+git push mine strip-music-wallpaper-account    # 备份当前工作
 git fetch origin && git merge origin/main      # 拉原作者更新（可能冲突）
 ```
 
@@ -42,15 +44,19 @@ git fetch origin && git merge origin/main      # 拉原作者更新（可能冲�
 
 ---
 
-## 三、当前状态（已核实，2026-12-14 22:20）
+## 三、当前状态（2026-12-15 更新）
 
 | 项目 | 状态 |
 |---|---|
-| 工作区 | 干净，无未提交改动 |
-| 构建产物 | `build-artifacts\native-rebuild\release\LumeShell.exe`（7.26 MB） |
-| 安装版 | `%LOCALAPPDATA%\Programs\Lume\`，735 文件 |
-| 哈希一致性 | 构建 = 安装 = `7E172FC514539E7A...E116B0` ✅ |
+| 分支 | `strip-music-wallpaper-account`（基于 `59a2612`；`59f25d4` 已提交 P1 UI 删除） |
+| 工作区 | Batch1-5 改动在工作区（未提交，提交由 lead 统一生成） |
+| UI 运行时 | music / wallpaper / account 模块已删除（P1：`59f25d4`，138 文件）；Batch1-5 继续清理源目录、样式、协议残留与安装脚本 |
+| 构建产物 | `build-artifacts\native-rebuild\release\LumeShell.exe`（7.26 MB，**仍是 P1/Batch1-5 之前的旧构建**） |
+| 安装版 | `%LOCALAPPDATA%\Programs\Lume\`（**仍是旧构建**，UI 源目录已删但未重编译、未重装） |
+| 哈希一致性 | 旧构建 = 旧安装 = `7E172FC514539E7A...E116B0`（仅说明这是上一阶段产物；重编译重装后须重新核对） |
 | 用户实测 | Dock 全部已知 bug 已修复，正常使用中 |
+
+**重要**：UI 源码已变（`native-rebuild/ui/` 删了大量文件、改了 `StageUi.cmake` 固定清单），但 `LumeShell.exe` 构建产物与安装版尚未在 Batch3-5 后重新生成。需要用户确认后按第七章「安装流程（完整 6 步）」重新编译、暂存、打包、卸载旧版、安装、校验哈希。
 
 配置文件：
 
@@ -117,22 +123,45 @@ BetterGI 等 WPF 应用最小化后，Dock 点击无效，但任务栏图标能�
 
 ## 五、遗留待办
 
-### P1 · UI 层 music/wallpaper/account 清理（用户已确认**暂缓**）
+### P1 · UI 层 music/wallpaper/account 清理（✅ 已完成）
 
-规模（实测）：
+**第一阶段 · 提交 `59f25d4`（2026-12-15）**：UI 层运行时与测试已删。
 
-| 类别 | 文件数 | 体积 |
-|---|---|---|
-| `native-rebuild/ui/` music 系 | 43 个 | 525 KB |
-| `native-rebuild/ui/` wallpaper 系 | 6 个 | 34 KB |
-| `native-rebuild/ui/` account | 1 个 | 21 KB |
-| `native-rebuild/ui/tests/` 相关测试 | 86 个 / 共 171 个 | — |
+| 运行时与资源 | 54 个 | music 47 个（顶层 32 个含 `music.js`/`music.css`，`music-effects/` 4 个、`music-material/` 2 个、`music-visualizers/` 顶部运行时 9 个）、wallpaper 5 个 + `assets/sources/wallpaper-detail-icons.md`、account 1 个 |
+| 测试 | 84 个 | 68 个 music 命名测试 + 5 个 harness/mjs + `tests/fixtures/music-parity.json` + `motif-score.test.js` + 7 个 wallpaper 测试 + 2 个 account 测试（含 `account-dom.mjs`） |
+| 共享文件修改 | 18 个 | `app.js` / `bridge.js` / `state.js` / `pages.js` / `index.html` / `interaction-motion.js` / `icons.js` / `application-settings.js` / `lume-modal.js` 等 |
 
-引用分布（689 个非本类文件中，17 个仍有引用）：主要在 `app.js`、`bridge.js`、`state.js`、`interaction-motion.js`、`settings-account-protocol.js`。
+`59f25d4` 统计：156 files changed, 79 insertions, 27121 deletions（删 138 文件）。
 
-**为什么暂缓**：删除牵连数百处引用和 86 个测试文件，属于独立工程，不应混在修 bug 里做。
+**第二阶段 · Batch1-5（2026-12-15，工作区改动，提交由 lead 统一生成）**：
 
-**如果要做**：单开分支（如 `strip-music-wallpaper-account`），先跑通现有测试基线，分模块（music → wallpaper → account）逐个删除并验证 UI 不崩。工作量预计远超本阶段全部 bug 修复之和。
+- **Batch1**：UI 小修（P1 审查遗留的 P2：`icons.js` 残留、`application-settings.js` 壁纸目录文案、`bridge.js` 资源快照字段、`syncNotesControls` 空函数等）。
+- **Batch2**：UI 协议残留 + 账号空壳 + 死样式 + 测试同步（`bridge.js` / `state.js` / `settings-account-protocol.js` / `titlebar.js` / `theme.css` / `titlebar.css` 等）。
+- **Batch3**：删除 `native-rebuild/ui/music-visualizers/`、`music-background/`、`music-effects/`、`music-material/`、`assets/music/`、`assets/island-styles/music*.png` 等源目录共 448 文件（约 18.9 MB）；`StageUi.cmake` 固定清单同步清理旧 staging 规则；`THIRD-PARTY.md` 同步。
+- **Batch4**：native 测试硬编码修正（`native-rebuild/tests/**` 中引用已删 UI 文件/构建目标处）与 2 个 music 专项 C++ 测试删除。
+- **Batch5**：文档与安装脚本收尾（本文档、`BUILDING.md`、`native-rebuild/packaging/LumeSetup.iss` 删除已不存在的 `Wallpapers` / `LumeMusicHost.exe` / `music-runtime.json` / `wallpaper-runtime` 条目、`tools/personal-installer/install.ps1` 与 `uninstall.ps1` 去掉 `LumeMusicHost` 与 `Wallpapers` 残留、`tools/verify-personal.ps1` 增加已删模块残留检查）。
+
+**当前 UI 测试状态**（Batch2 后计数，Batch5 未改变代码逻辑）：
+
+```powershell
+cd C:\project\lumedesktop\native-rebuild\ui
+node --test tests/*.test.js
+# 373 tests / 283 pass / 7 fail / 83 skip
+```
+
+7 个失败均为既有失败（与 P1 删除无关）：默认中文渲染与已确认的页面快照逐字节一致、every component settings and details page resolves translations at render time、numeric ranges agree at and beyond both ends、everything the page sends is accepted by the host、settings page controls use the host ranges、settings controller checks the current DOM for inline feedback on every update、UI staging excludes browser evidence and removes artifacts from incremental output（`ui-staging` 在设置了 `CMAKE` 环境变量的环境下可通过；未设置时为 ENOENT）。浏览器/DOM 交互测试（`LUME_UI_BROWSER_TESTS`、`LUME_JSDOM_PATH`）在无桌面环境仍全部 skip。
+
+**Batch4b / 暂缓项（未做，后续需要时再开）**：
+
+- `native-rebuild/core/ui/page_bridge.cpp:223-227` 与 `webview_page_window` 的 `dropzone` / `music-font` 机制（宿主协议表暂保留）。
+- `platform/windows/wallpaper/` 的 `media_server.cpp`、`download.*` 保留。
+- `platform` 侧 `apps/shell/resource_snapshot`、`application_settings_session`、`self_check` 中的 music/wallpaper 字段保留。
+- `ui/expanded-widgets.js:8` + `dynamic_island` 枚举存档兼容保留。
+- `glass-settings-protocol.js:6` 的 `music` 与 `glass_scope.h` 联动暂缓（保留协议字符串）。
+- `-DLUME_BUILD_TESTS=ON` 全量 40+ 测试 target 清理暂缓（`LUME_BUILD_TESTS` 默认 OFF）。
+- `lume-modal` 的 quota 弹窗无生产调用方，保留。
+- `application-settings.js` 的 `balancedError` / `balancedRollback` 文案与 `componentName.wallpaper` 键名保留。
+- `THIRD-PARTY.md` 的 mpv 行保留。
 
 ### P2 · 已完成的清理（已做，勿重复）
 
@@ -228,6 +257,9 @@ Set-Content -LiteralPath "$env:TEMP\b.cmd" -Value $cmd -Encoding ASCII
 
 ### 安装流程（完整 6 步）
 
+> 个人安装器走 `tools/personal-installer/` 的 IExpress 自解压方案，**不使用 `native-rebuild/packaging/LumeSetup.iss`**（上游 Inno Setup 安装脚本，其内已删去 `Wallpapers`/`LumeMusicHost.exe`/`music-runtime.json`/`wallpaper-runtime` 残留，登录协议段保留）。
+> Batch3-5 之后 `LumeShell.exe` 构建产物与安装版还是旧的（UI 源目录已删但未重编译未重装），需要用户确认后按下面 6 步重新生成并安装；重装后重新计算两个哈希。
+
 ```powershell
 # 0. 先杀 Lume 进程
 Get-Process -Name 'Lume*' -EA 0 | Stop-Process -Force -EA 0; Start-Sleep 3
@@ -289,12 +321,21 @@ GUI 交互**无法从本会话验证**：DSH 运行在受限窗口站，无法�
 cd C:\project\lumedesktop
 git log --oneline -3
 git status --porcelain
+```
+
+期望：分支 `strip-music-wallpaper-account`；HEAD 以 `git log` 为准，最新为 Batch1-5 审查后的收尾提交（P1 为 `59f25d4`，其父为 `59a2612`）。工作区干净（若 Batch1-5 尚未由 lead 提交则会有工作区改动，以 lead 的提交为准）。
+
+构建/安装哈希需在重新构建安装后重算：
+
+```powershell
 (Get-FileHash 'build-artifacts\native-rebuild\release\LumeShell.exe').Hash
 (Get-FileHash "$env:LOCALAPPDATA\Programs\Lume\LumeShell.exe").Hash
 ```
 
-应得到：HEAD = `7bfb044`，工作区干净，两个哈希相同。
+当前 `build-artifacts\native-rebuild\release\LumeShell.exe` 与 `%LOCALAPPDATA%\Programs\Lume\LumeShell.exe` 还是 P1/Batch1-5 之前的旧构建（哈希 `7E172FC514539E7A...E116B0`），UI 源码已删但未重编译、未重装；重装后两哈希必须一致才可通过。
 
-3. 若无新 bug，待办只剩 P1（UI 层清理，已确认暂缓）。若要动 P1，单开分支。
+UI 测试基线：`cd native-rebuild/ui; node --test tests/*.test.js` 应为 373 tests / 283 pass / 7 fail / 83 skip（7 个失败均既有：快照 hash、calendar 翻译、dynamicIsland ranges 两项、dock-animation-duration、settings-page-controller、ui-staging ENOENT）。
 
-4. 若用户报告新 bug：**先问清复现条件与对照信息，再插桩，最后才改代码**。
+3. 若无新 bug，P1 已完成；Batch4b 暂缓项见第五章。若要动新的清理项，按同样方式单开分支并先跑测试基线。
+
+4. 若用户报告新 bug：**先问清复现条件与对照信息，再插桩，最后才改代码**。第六章「工作方法」「测试窗口选择的硬规则」原文有效，不要弱化。

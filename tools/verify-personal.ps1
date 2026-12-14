@@ -32,6 +32,9 @@ Check 'ui 目录存在' (Test-Path "$rel\ui")
 Check 'taskbar-runtime 存在' (Test-Path "$rel\taskbar-runtime")
 Check 'taskbar-runtime 无 arm64' (-not (Test-Path "$rel\taskbar-runtime\arm64"))
 Check 'ui 无 music.html' (-not (Test-Path "$rel\ui\music.html"))
+foreach ($gone in 'account.js','music.js','wallpapers.js','music-visualizers') {
+    Check "ui 无 $gone 残留" (-not (Test-Path "$rel\ui\$gone"))
+}
 
 "`n=== 3. 交付目录 ==="
 Check 'dist 存在' (Test-Path $dist)

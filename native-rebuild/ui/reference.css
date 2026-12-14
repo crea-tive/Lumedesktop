@@ -162,27 +162,6 @@
   box-shadow: none;
   backdrop-filter: none;
 }
-.WallpaperLibraryLayout {
-  position: relative;
-  min-height: clamp(560px, 72vh, 900px);
-  padding: clamp(76px, 8vh, 92px) clamp(20px, 1.8vw, 32px)
-    clamp(20px, 1.8vw, 32px);
-  overflow: hidden;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: clamp(18px, 1.35vw, 28px);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-
-  &.drag-over .wallpaper-drop-hint {
-    opacity: 1;
-    transform: scale(1);
-    border-color: rgba(47, 125, 246, 0.82);
-  }
-}
 .SearchResultsLayout {
   position: relative;
   min-height: clamp(560px, 72vh, 900px);
@@ -296,15 +275,6 @@
   font-size: 11px;
   font-weight: 760;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
-
-  &[data-wallpaper-stats] {
-    font-size: 0;
-  }
-
-  &[data-wallpaper-stats]::after {
-    content: attr(data-wallpaper-stats);
-    font-size: 11px;
-  }
 }
 .HomeHoverOverlay {
   left: 76px;

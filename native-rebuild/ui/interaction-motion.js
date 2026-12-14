@@ -8,7 +8,7 @@ const groups=[
   {selector:'.island-home__preview-stage-modes',items:'button',selected:'[aria-pressed="true"]',name:'island-preview',duration:210},
 ];
 const groupSelector=groups.map(group=>group.selector).join(',');
-const menuSelector='.setting-select-options,.settings-choice-popup,.cc-menu,.lume-titlebar__account-menu';
+const menuSelector='.setting-select-options,.settings-choice-popup,.cc-menu';
 const selectionKeys=['view','tab','settingsSection','value','islandShape','islandScreen','islandExpansion','islandPreviewMode'];
 const easing='cubic-bezier(.2,.8,.2,1)';
 const identity=(item,index)=>selectionKeys.map(key=>item.dataset[key]).find(value=>value!==undefined)??(item.id||String(index));

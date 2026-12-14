@@ -43,7 +43,7 @@ Write-Host "  目标  : $InstallDir"
 Write-Host ''
 
 # --- 1. 关闭正在运行的 Lume --------------------------------------------------
-$procNames = @('LumeShell', 'LumeIconHost', 'LumeMinimizeHost32', 'LumeMinimizeHost64', 'LumeTaskbarCore', 'LumeMusicHost')
+$procNames = @('LumeShell', 'LumeIconHost', 'LumeMinimizeHost32', 'LumeMinimizeHost64', 'LumeTaskbarCore')
 $running = @(Get-Process -Name $procNames -ErrorAction SilentlyContinue)
 if ($running.Count -gt 0) {
   Write-Step "检测到 Lume 正在运行（$($running.Count) 个进程），正在关闭..."
@@ -75,11 +75,6 @@ $roboCode = $LASTEXITCODE
 # robocopy: 0=无变化 1=已复制 2=多余项 3=1+2 ... 8 以上才是错误
 if ($roboCode -ge 8) {
   throw "复制文件失败，robocopy 退出码 $roboCode"
-}
-# Wallpapers 目录若源里存在但为空，也补建（供程序写壁纸）
-$wallDir = Join-Path $InstallDir 'Wallpapers'
-if (-not (Test-Path -LiteralPath $wallDir)) {
-  New-Item -ItemType Directory -Path $wallDir -Force | Out-Null
 }
 $copied = (Get-ChildItem -LiteralPath $InstallDir -Recurse -File).Count
 Write-Step "已复制 $copied 个文件。"

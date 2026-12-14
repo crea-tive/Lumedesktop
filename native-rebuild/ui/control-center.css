@@ -112,7 +112,7 @@ svg { width: 18px; height: 18px; flex: none; }
 .cc-tray span { flex: 1; text-align: left; }
 .cc-tray svg:last-child { width: 14px; height: 14px; opacity: .6; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-/* Liquid glass is clear like the Dock's; dim the controls (not the glass) so text stays legible on bright wallpapers. */
+/* Liquid glass is clear like the Dock's; dim the controls (not the glass) so text stays legible on bright backgrounds. */
 body[data-material="liquid"] .cc-tile:not(.is-on), body[data-material="liquid"] .cc-slider, body[data-material="liquid"] .cc-row, body[data-material="liquid"] .cc-picker > button,
 body[data-material="liquid"] .cc-tray, body[data-material="liquid"] .cc-chip { background: rgba(18,20,24,.34); }
 body[data-material="liquid"] { text-shadow: 0 1px 2px rgba(0,0,0,.35); }

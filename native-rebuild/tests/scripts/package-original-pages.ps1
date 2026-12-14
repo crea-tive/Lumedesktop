@@ -184,8 +184,6 @@ $licenses = @('dr-flac-LICENSE.txt', 'dr-flac-SOURCES.md', 'lunar-javascript-LIC
   'opencc-data-LICENSE.txt', 'opencc-data-SOURCES.md', 'opencc-js-LICENSE.txt', 'opencc-js-THIRD_PARTY_LICENSES.md')
 $musicOnlineNotices = [ordered]@{
     'ONLINE_PROVENANCE.md' = 'native-rebuild/platform/windows/music_providers/ONLINE_PROVENANCE.md'
-    'Folia-AGPL-3.0.txt' = 'native-rebuild/ui/music-visualizers/vendor/licenses/Folia-AGPL-3.0.txt'
-    'Folia-NOTICE.md' = 'native-rebuild/ui/music-visualizers/vendor/licenses/Folia-NOTICE.md'
     'FOLIA-PLAYBACK-SOURCES.md' = 'native-rebuild/platform/windows/music_providers/FOLIA-PLAYBACK-SOURCES.md'
     'NETEASE-API-LICENSE.txt' = 'native-rebuild/platform/windows/music_providers/NETEASE-API-LICENSE.txt'
     'miniz-LICENSE.txt' = 'native-rebuild/vendor/miniz/LICENSE'
@@ -243,9 +241,9 @@ $musicProbes = @(
   'lume-music-auth-account-test', 'lume-music-auth-http-test', 'lume-music-auth-credentials-test',
   'lume-music-auth-netease_account-test', 'lume-music-auth-qq_account-test', 'lume-music-auth-kugou_account-test',
   'lume-desktop-music-account-test', 'lume-music-system-fonts-test',
-  'lume-music-font-assets-test', 'lume-music-webview-resources-test',
+  'lume-music-font-assets-test',
   'lume-music-library-test', 'lume-music-library_session-test', 'lume-music-library_worker-test',
-  'lume-music-library_protocol-test', 'lume-music-metadata-test', 'lume-desktop-music-library-test',
+  'lume-music-library_protocol-test', 'lume-music-metadata-test',
   'lume-music-online_lyrics-test', 'lume-music-online_provider-test', 'lume-music-online_session-test',
   'lume-music-provider_credential_lease-test', 'lume-music-desktop_controls-test', 'lume-music-desktop_session-test'
 )

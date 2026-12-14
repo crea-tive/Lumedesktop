@@ -7,7 +7,6 @@ const dom=new JSDOM('<header></header><main></main>',{url:'https://lume.local/',
 const {document,Event}=dom.window,host=document.querySelector('main'),commands=[],languages=[];
 let sent=true,backs=0;
 const bridge={applicationSettings:(action,fields={})=>{commands.push([action,fields]);return sent;},
-  account:(action,fields={})=>{commands.push(['account',action,fields]);return sent;},
   diagnosticReport:(action,note='')=>{commands.push(['diagnostic-report',action,note]);return sent;},send:()=>true};
 const titlebar=mountTitlebar(document.querySelector('header'),bridge,()=>{});
 const controller=mountApplicationSettings(host,{bridge,onBack:()=>backs++,onLanguage:language=>{
@@ -25,9 +24,9 @@ const change=(selector,value)=>{
 try {
   controller.show();
   assert.deepEqual([...host.querySelectorAll('button[data-settings-section] svg')].map(e=>e.dataset.icon),
-    ['sliders','user-gear','message-exclamation','circle-info'],'开机启动并入通用页，保留问题反馈入口');
+    ['sliders','message-exclamation','circle-info'],'开机启动并入通用页，保留问题反馈入口');
   assert.deepEqual([...host.querySelectorAll('button[data-settings-section]')].map(e=>e.dataset.settingsSection),
-    ['general','user','support','about'],'开机启动不再占用独立导航项');
+    ['general','support','about'],'开机启动不再占用独立导航项');
   assert.equal(host.firstElementChild.dataset.settingsSection,'general');
   assert.equal(find('[data-setting="balancedMode"]').checked,true);
   assert.equal(find('[data-setting="balancedMode"]').disabled,true,'初次确认前不允许保存');
@@ -36,6 +35,7 @@ try {
   controller.handleMessage(snapshot(5));
   assert.equal(find('[data-setting="autostart"]').checked,false,'已有关闭快照覆盖新用户默认展示');
   assert.equal(controller.handleMessage({type:'wallpaper-state',revision:99}),false);
+  assert.equal(controller.handleMessage({version:1,type:'account-state',revision:1,status:'signed-out',busy:false,error:'',profile:null}),false);
   const root=host.firstElementChild,balanced=find('[data-setting="balancedMode"]');
   balanced.focus();
   change('[data-setting="balancedMode"]',false);
@@ -81,22 +81,20 @@ try {
   assert.equal(find('[data-settings-heading]').textContent,'通用');
   assert.equal(find('[data-settings-text="language"]').textContent,'語言');
   controller.handleMessage(snapshot(14,{language:'zh-CN',uiTheme:'light-blue'}));
-  controller.handleMessage({version:1,type:'account-state',revision:1,status:'signed-in',busy:false,error:'',
-    profile:{id:'1',displayName:'原昵称',avatarUrl:'',vip:false,vipExpiresAt:''}});
   controller.show('user');
-  const input=find('[data-account-name-input]'),panel=find('[data-settings-panel="user"]');
-  input.value='未保存草稿';input.dispatchEvent(new Event('input',{bubbles:true}));
+  assert.equal(find('[data-settings-heading]').textContent,'通用','账号入口已移除，旧深链接落回通用页');
+  assert.equal(host.querySelector('[data-settings-section="user"], [data-settings-panel="user"]'),null,'设置页不再渲染用户设置入口');
+  assert.equal(host.querySelector('[data-account-name-input], [data-account-action]'),null,'账号控件与草稿已移除');
+  const panel=find('[data-settings-panel="general"]');
   panel.scrollTop=117;panel.dispatchEvent(new Event('scroll'));
   find('[data-settings-back]').click();
   assert.equal(backs,1);
   host.replaceChildren(document.createElement('div'));
-  controller.show('user');
+  controller.show('general');
   assert.equal(host.firstElementChild,root,'主线程替换页面后复用原节点');
-  assert.equal(find('[data-account-name-input]'),input);
-  assert.equal(input.value,'未保存草稿');
-  assert.equal(panel.scrollTop,117);
+  assert.equal(find('[data-settings-panel="general"]').scrollTop,117);
   controller.render();
-  assert.equal(input.value,'未保存草稿');
+  assert.equal(find('[data-settings-panel="general"]').scrollTop,117,'重渲染保留分栏滚动位置');
   controller.show('about');
   find('[data-settings-action="checkUpdate"]').click();
   assert.deepEqual(commands.at(-1),['checkUpdate',{}]);
@@ -170,7 +168,7 @@ try {
   assert.equal(find('[data-setting="autostart"]').checked,true,'其他目录旧版命令仍在自启时不能假关闭');
   assert.match(find('[data-settings-message]').textContent,/启动项.*未.*更改|未.*更改.*启动项/);
   recovered.dispose();
-  console.log('设置 DOM：自启归入通用、旧主题兼容、繁体切换、pending/错误回退、账号草稿、更新与反馈回归通过。');
+  console.log('设置 DOM：自启归入通用、旧主题兼容、繁体切换、pending/错误回退、分栏滚动、更新与反馈回归通过。');
 } finally {
   controller.dispose();titlebar.dispose();dom.window.close();
 }

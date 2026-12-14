@@ -6,7 +6,7 @@ import {lumeIcon} from './lume-icons.js';
 // remain owned by each component. Unfinished island pages stay out of navigation.
 export function settingsFrame({title,description,tab,body,status='',error=false,scope='',backLabel=t('返回组件列表','Back to widgets'),variant='',extraPages=[],navigationPages,pageTitle}) {
   const island=variant==='island';
-  // Music, quick launch and clock are hidden for now;
+  // Quick launch and clock are hidden for now;
   // their routes still render a placeholder if reached directly.
   const pages=navigationPages??(island?[
     ['home',t('首页','Home')],['todo',t('待办','To-do')],['notifications',t('通知','Notifications')],['tools',t('工具','Tools')],['settings',t('设置','Settings')],['details',t('详情','Details')]

@@ -23,7 +23,7 @@ Write-Host 'Lume 卸载程序' -ForegroundColor Cyan
 Write-Host ''
 
 # --- 1. 关闭进程 -------------------------------------------------------------
-$procNames = @('LumeShell', 'LumeIconHost', 'LumeMinimizeHost32', 'LumeMinimizeHost64', 'LumeTaskbarCore', 'LumeMusicHost')
+$procNames = @('LumeShell', 'LumeIconHost', 'LumeMinimizeHost32', 'LumeMinimizeHost64', 'LumeTaskbarCore')
 $running = @(Get-Process -Name $procNames -ErrorAction SilentlyContinue)
 if ($running.Count -gt 0) {
   Write-Step "关闭 Lume 进程（$($running.Count) 个）..."
@@ -61,7 +61,7 @@ if (Test-Path -LiteralPath $UninstallKey) {
 if (Test-Path -LiteralPath $InstallDir) {
   Write-Step "删除安装目录 $InstallDir ..."
   # 用户数据目录：默认删除（个人自用，保持干净）；-KeepUserData 时保留
-  $keepDirs = if ($KeepUserData) { @('Wallpapers') } else { @() }
+  $keepDirs = if ($KeepUserData) { @('Data') } else { @() }
   if ($keepDirs.Count -gt 0) {
     Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object {
       $keepDirs -notcontains $_.Name

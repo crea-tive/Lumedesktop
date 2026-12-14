@@ -10,8 +10,6 @@ const blankSurfaceSelector = [
   ".MarketShell",
   ".DesktopBeautyLayout",
   ".DesktopBeautyLayout > .list-back",
-  ".WallpaperLibraryLayout",
-  ".WallpaperLibraryLayout > .wallpaper-library-footer",
   ".SearchResultsLayout",
   ".SearchResultsHead",
 ].join(", ");
@@ -46,19 +44,9 @@ const excludedSelector = [
   ".ModuleSearch",
   ".HomeDots",
   ".HomeHoverOverlay",
-  ".wallpaper-grid",
-  ".wallpaper-card",
   ".CardGrid",
   ".Card",
   ".settings",
-  ".wallpaper-detail-media",
-  ".wallpaper-detail-bar",
-  ".wallpaper-info-sidebar",
-  ".wallpaper-info-meta",
-  ".wallpaper-detail-target-menu",
-  ".wallpaper-select",
-  ".wallpaper-select-menu",
-  ".wallpaper-pagination",
 ].join(", ");
 
 export function isWindowDragTarget(target) {

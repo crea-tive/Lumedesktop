@@ -12,8 +12,8 @@ export {validApplicationSettingsState as isApplicationSettingsSnapshot};
 const sections=['general',...(DIAGNOSTICS_ENABLED?['diagnostics']:[]),'support','about'];
 const text={
   'zh-CN':{
-    settings:'设置',categories:'设置分类',back:'返回',general:'通用',user:'用户设置',autostart:'开机启动',updateReminders:'更新提醒',diagnostics:'诊断与维护',support:'问题反馈',about:'关于',agreement:'用户协议',
-    supportDescription:'遇到组件不显示、材质失效、任务栏异常、壁纸卡顿或程序崩溃时，生成一份诊断报告发给我们，我们可以据此直接定位原因。',
+    settings:'设置',categories:'设置分类',back:'返回',general:'通用',autostart:'开机启动',updateReminders:'更新提醒',diagnostics:'诊断与维护',support:'问题反馈',about:'关于',
+    supportDescription:'遇到组件不显示、材质失效、任务栏异常或程序崩溃时，生成一份诊断报告发给我们，我们可以据此直接定位原因。',
     supportPrivacy:'报告包含系统与显卡信息、各组件状态、运行日志和崩溃记录，不包含账号密码、登录凭据和位置信息。报告只保存在你的桌面，由你决定发给谁。',
     supportCreate:'生成诊断报告',supportLogs:'打开日志文件夹',supportWorking:'正在生成诊断报告…',
     supportCopy:'复制诊断信息',supportCopying:'正在收集诊断信息…',supportCopied:'诊断信息已复制，可直接粘贴到评论区或聊天里。',
@@ -23,9 +23,8 @@ const text={
     language:'语言',languageDescription:'选择 Lume 的显示语言。',balancedMode:'均衡模式',
     interfaceScale:'界面缩放',interfaceScaleRatio:'缩放比例',
     interfaceScaleDescription:'等比例调整管理界面的窗口、文字和控件大小，默认 75%。',
-    balancedDescription:'动态壁纸以 30 fps 播放；使用其他软件时停止播放器释放资源，回到桌面后恢复。',autostartLabel:'开机时自动启动 Lume',
-    dataFolder:'用户数据目录',dataFolderDescription:'账号、待办、音乐库和设置保存在这里；更改后会在下次启动时搬移并生效。',
-    wallpaperFolder:'壁纸下载目录',wallpaperFolderDescription:'壁纸文件保存在这里；更改后从下次启动开始，只影响之后下载的壁纸。',
+    balancedDescription:'在资源占用与显示效果之间取得平衡。',autostartLabel:'开机时自动启动 Lume',
+    dataFolder:'用户数据目录',dataFolderDescription:'待办和设置保存在这里；更改后会在下次启动时搬移并生效。',
     changeFolder:'更改…',
     autostartDescription:'登录 Windows 后自动启动 Lume。',version:'版本',checkUpdate:'检查更新',
     downloadUpdate:'下载并安装',installUpdate:'立即安装',loading:'正在读取设置...',saving:'正在保存...',
@@ -51,8 +50,8 @@ const text={
     diagnosticClearConfirm:'确定清除问题记录和运行事件吗？',
   },
   en:{
-    settings:'Settings',categories:'Settings categories',back:'Back',general:'General',user:'User settings',autostart:'Startup',updateReminders:'Update reminders',diagnostics:'Diagnostics & maintenance',support:'Report a problem',about:'About',agreement:'User agreement',
-    supportDescription:'If a component does not show, materials stop working, the taskbar misbehaves, the wallpaper stutters or Lume crashes, create a diagnostic report and send it to us so the cause can be found directly.',
+    settings:'Settings',categories:'Settings categories',back:'Back',general:'General',autostart:'Startup',updateReminders:'Update reminders',diagnostics:'Diagnostics & maintenance',support:'Report a problem',about:'About',
+    supportDescription:'If a component does not show, materials stop working, the taskbar misbehaves or Lume crashes, create a diagnostic report and send it to us so the cause can be found directly.',
     supportPrivacy:'The report contains system and graphics information, component states, runtime logs and crash records. It never includes passwords, sign-in credentials or your location. It is saved on your desktop and you decide who receives it.',
     supportCreate:'Create diagnostic report',supportLogs:'Open log folder',supportWorking:'Creating the diagnostic report…',
     supportCopy:'Copy diagnostic info',supportCopying:'Collecting diagnostic info…',supportCopied:'Diagnostic info copied. Paste it into a comment or chat.',
@@ -62,9 +61,8 @@ const text={
     language:'Language',languageDescription:'Choose the display language for Lume.',balancedMode:'Balanced mode',
     interfaceScale:'Interface scale',interfaceScaleRatio:'Scale',
     interfaceScaleDescription:'Scale the manager window, text and controls together. Default: 75%.',
-    balancedDescription:'Play video wallpapers at 30 fps. Release the player while other apps are active and resume on the desktop.',autostartLabel:'Start Lume with Windows',
-    dataFolder:'User data folder',dataFolderDescription:'Account, to-dos, music library and settings are stored here. A change is moved and applied at the next launch.',
-    wallpaperFolder:'Wallpaper folder',wallpaperFolderDescription:'Wallpaper files are stored here. A change applies from the next launch and only to wallpapers downloaded afterwards.',
+    balancedDescription:'Balance display effects against system resource usage.',autostartLabel:'Start Lume with Windows',
+    dataFolder:'User data folder',dataFolderDescription:'To-dos and settings are stored here. A change is moved and applied at the next launch.',
     changeFolder:'Change…',
     autostartDescription:'Start Lume automatically when you sign in to Windows.',version:'Version',checkUpdate:'Check for updates',
     downloadUpdate:'Download and install',installUpdate:'Install now',loading:'Loading settings...',saving:'Saving...',
@@ -124,16 +122,14 @@ const sectionIcon={
 /**
  * 主线程接口：mountApplicationSettings(host,{bridge,onBack,onLanguage})。
  * render(section?) 复用/重新挂接现有 DOM；show(section='general') 显示并首次请求两个 snapshot；
- * hide() 保留分栏滚动及草稿；handleMessage(message) 对有效设置/账号快照返回 true（陈旧消息仅消费）；
+ * hide() 保留分栏滚动及草稿；handleMessage(message) 对有效设置快照返回 true（陈旧消息仅消费）；
  * requestSnapshot() 手动重试；dispose() 释放子控制器与事件，之后调用不再操作 DOM。
- * logout() 委托同一个账号子控制器，供标题栏复用请求与忙碌保护，不改变页面。
- * onAccountBusyChange(boolean) 透传账号子控制器的忙碌变化，由组合层同步其他账号入口。
  * onBack() 只负责回到原页面；onLanguage(language) 随有效显示语言变化调用，包括失败回退；
  * onUpdateChange(update,busy) 同步更新状态及请求锁，由组合层管理内部弹窗。
  * 主线程应加载 application-settings.css，并将 onLanguage 连接 titlebar.setLanguage。
- * DOM：button[data-settings-section]、[data-settings-panel] 使用 general/user/autostart/diagnostics/about。
+ * DOM：button[data-settings-section]、[data-settings-panel] 使用 general/diagnostics/support/about。
  */
-export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=()=>{},onAccountBusyChange=()=>{},onUpdateChange=()=>{},
+export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=()=>{},onUpdateChange=()=>{},
   diagnostics=null,getDiagnosticsContext=()=>({})}={}) {
   const doc=host.ownerDocument,root=doc.createElement('div');
   root.className='application-settings';root.dataset.applicationSettings='';
@@ -191,12 +187,10 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     <div class="application-settings__version"><span data-settings-text="version"></span> 1.1.6</div>
     <div class="application-settings__update-actions">${['checkUpdate','downloadUpdate','installUpdate'].map(action=>`<button type="button" data-settings-action="${action}">${action==='checkUpdate'?REFRESH_ICON:`<span class="application-settings__glyph" aria-hidden="true">${action==='downloadUpdate'?'&#xE896;':'&#xE74E;'}</span>`}<span data-settings-text="${action}"></span></button>`).join('')}</div>
     <div data-update-status role="status" aria-live="polite"></div><progress data-update-progress max="100" hidden></progress></div>
-    <div class="application-settings__copyright">Copyright 2026 LumeDesktop · <button type="button" class="application-settings__legal" data-settings-legal data-settings-text="agreement"></button></div><div class="application-settings__legal-text" data-settings-legal-text hidden></div></div></div>
+    <div class="application-settings__copyright">Copyright 2026 LumeDesktop</div></div></div>
     <p class="application-settings__message" data-settings-message role="status" aria-live="polite"></p></section>`;
   host.replaceChildren(root);
   const $=selector=>root.querySelector(selector),panels=[...root.querySelectorAll('[data-settings-panel]')];
-  // 账号模块已移除：保留同形接口，调用方（标题栏/弹窗）无需改动。
-  const account={setLanguage:()=>{},handleMessage:()=>false,requestSnapshot:()=>true,logout:()=>false,dispose:()=>{}};
   let state={revision:-1,language:'zh-CN',balancedMode:true,autostart:true,updateReminders:true,busy:false,error:'',update:{status:'idle',version:'',progress:0}};
   let confirmed={language:'zh-CN',balancedMode:true,autostart:true,updateReminders:true,interfaceScale:75};
   let section='general',pending=null,localError='',localNotice='',disposed=false,requested=false,
@@ -259,7 +253,6 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     message.textContent=localNotice || (error?t[errorKey]:state.revision<0?t.loading:pending?.action==='checkUpdate'?t.checking:'');
     message.hidden=!message.textContent;message.classList.toggle('error',!!error && !localNotice);
     message.setAttribute('role',error?'alert':'status');
-    account.setLanguage(language);
     if(displayLanguage!==language) {displayLanguage=language;onLanguage(language);}
     onUpdateChange({...u},updateBusy,effective('updateReminders'));
     if (diagnostics) {
@@ -286,7 +279,7 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
       const evidence=$('[data-diagnostic-evidence]');
       if(evidence) {
         evidence.replaceChildren();
-        const componentName=value=>({dock:'Dock',taskbar:language==='en'?'Taskbar':'任务栏',wallpaper:language==='en'?'Wallpaper':'壁纸',
+        const componentName=value=>({dock:'Dock',taskbar:language==='en'?'Taskbar':'任务栏',wallpaper:language==='en'?'UI':'界面',
           icons:language==='en'?'Desktop icons':'桌面图标',organizer:language==='en'?'Organizer':'图标收纳',weather:language==='en'?'Weather':'天气',
           calendar:language==='en'?'Calendar':'日历',performance:language==='en'?'Performance':'性能',almanac:language==='en'?'Almanac':'黄历'})[value] || value;
         for(const mismatch of mismatches.slice(0,12)) {
@@ -349,20 +342,17 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
   function request(action,fields={}) {
     if(disposed) return false;
     const snapshot=action==='snapshot';
-    // 选择目录由用户直接取消或确认，不进入“保存中”，否则取消后界面会卡在保存态。
-    const picking=action==='chooseWallpaperDirectory';
     if(!snapshot && (state.revision<0 || state.busy || pending)) return false;
     if(action==='downloadUpdate' && state.update.status!=='available')return false;
     if(action==='installUpdate' && state.update.status!=='ready')return false;
-    if(!snapshot && !picking) {pending={action,fields,revision:state.revision};localError='';sync();}
+    if(!snapshot) {pending={action,fields,revision:state.revision};localError='';sync();}
     let sent=false;
     try {sent=bridge?.applicationSettings?.(action,fields)===true;} catch { /* 不显示宿主异常内容。 */ }
-    if(!sent) {if(!snapshot && !picking)pending=null;localError='unavailable';sync();}
+    if(!sent) {if(!snapshot)pending=null;localError='unavailable';sync();}
     return sent;
   }
   function handleMessage(message) {
     if(disposed) return false;
-    if(message?.type==='account-state')return false;
     if(message?.type==='diagnostic-report-state') {
       const t=text[effective('language')];
       const action=message.action||'create';
@@ -406,12 +396,6 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     const button=event.target.closest?.('button, a[data-support-action]');
     if(!button || !root.contains(button) || button.closest('[hidden]'))return;
     if(button.hasAttribute('data-settings-back')) {hide();onBack();return;}
-    if(button.hasAttribute('data-settings-legal')) {
-      const panel=$('[data-settings-legal-text]');
-      if(!panel.hidden){panel.hidden=true;return;}
-      import('./user-agreement.js').then(({USER_AGREEMENT})=>{if(disposed)return;panel.textContent=USER_AGREEMENT;panel.hidden=false;panel.scrollIntoView({block:'nearest'});});
-      return;
-    }
     if(button.dataset.settingsSection) {render(button.dataset.settingsSection);return;}
     if(button.dataset.settingsAction && !button.disabled && button.getAttribute('aria-disabled')!=='true')
       request(button.dataset.settingsAction);
@@ -517,7 +501,6 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     render,handleMessage,hide,requestSnapshot,
     downloadUpdate:()=>request('downloadUpdate'),
     installUpdate:()=>request('installUpdate'),
-    logout:()=>account.logout(),
     show(nextSection='general') {
       if(disposed)return null;
       render(nextSection);root.hidden=false;
@@ -529,7 +512,7 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
       if(disposed)return;
       interfaceScale.dispose();
       disposed=true;root.removeEventListener('click',onClick);root.removeEventListener('change',onChange);
-      root.removeEventListener('scroll',onScroll,true);root.removeEventListener('input',onInput);account.dispose();pending=null;scroll.clear();root.remove();
+      root.removeEventListener('scroll',onScroll,true);root.removeEventListener('input',onInput);pending=null;scroll.clear();root.remove();
     },
   };
 }

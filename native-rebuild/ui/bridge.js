@@ -3,7 +3,6 @@ import {validIslandToolsCommand,validIslandToolsState} from './island-tools-prot
 import {validGlassSettingsCommand,validGlassSettingsState} from './glass-settings-protocol.js';
 import {validTodoBoardCommand,validTodoBoardState} from "./todo-board.js";
 import {
-  validAccountCommand, validAccountState,
   validApplicationSettingsCommand, validApplicationSettingsState,
   validUpdateNotice,
 } from "./settings-account-protocol.js";
@@ -166,7 +165,6 @@ export function validHostMessage(m) {
   if (m.type === 'dock-state') return validDockState(m);
   if (m.type === 'dynamicIsland-state') return validIslandState(m);
   if (m.type === 'dynamicIsland-preview') return validIslandPreview(m);
-  if (m.type === "account-state") return validAccountState(m);
   if (m.type === "app-settings-state") return validApplicationSettingsState(m);
   if (m.type === "app-update-notice") return validUpdateNotice(m);
   if (m.type === "notes-state") return validNotesMessage(m);
@@ -346,9 +344,6 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
     }
   };
   return {
-    account(action, fields = {}) {
-      return postScoped("account", action, fields, validAccountCommand);
-    },
     applicationSettings(action, fields = {}) {
       return postScoped("app-settings", action, fields, validApplicationSettingsCommand);
     },

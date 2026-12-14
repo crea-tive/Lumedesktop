@@ -278,9 +278,6 @@ export function createLumeModalController(document, {
       return openDialog({kind:"result",result:{...result}});
     },
     syncUpdate,
-    syncAccount(signedIn) {
-      if (current?.kind === "quota") openDialog({kind:"quota",signedIn});
-    },
     setLanguage(nextLanguage) {
       if (disposed || !copy[nextLanguage]) return;
       language = nextLanguage;

@@ -24,11 +24,10 @@ test('UI staging excludes browser evidence and removes artifacts from incrementa
     assert.equal(result.status,0,result.error?.message||result.stderr||result.stdout);
   };
   const included=['index.html','app.js','assets/icons/example.png','assets/sources/example.md',
-    'vendor/notes-editor/LICENSE.txt','music-visualizers/reference/runtime.js'];
+    'vendor/notes-editor/LICENSE.txt','assets/island-styles/clock-simple.png'];
   const excluded=['build-artifacts/screenshots/new.png','test-results/example.png','playwright-report/report.html',
     'coverage/report.js','.cache/example.png','tests/fixture.js','tools/probe.js','node_modules/example/index.js',
-    'music-visualizers/reference/verification/frame.png','music-effects/rain/evidence/frame.png',
-    'music-visualizers/reference/source/editor.js'];
+    'assets/island-styles/verification/frame.png','assets/evidence/frame.png'];
   for(const relative of [...included,...excluded])await put(source,relative);
   run();
   const manifest=await readFile(path.join(destination,'payload-manifest.txt'),'utf8');
@@ -39,11 +38,16 @@ test('UI staging excludes browser evidence and removes artifacts from incrementa
     await assert.rejects(access(path.join(destination,relative)),{code:'ENOENT'});
     assert.ok(!integrity.includes(relative),'compiled integrity manifest excludes development files');
   }
-  const stale=['build-artifacts/old-browser/frame.png','music-visualizers/reference/verification/stale.png'];
-  for(const relative of stale)await put(destination,relative,'stale evidence');
+  const stale=['build-artifacts/old-browser/frame.png','assets/island-styles/verification/stale.png',
+    'account.js','wallpapers.js','wallpaper-drop.js','wallpaper-images.js','wallpaper-navigation.js',
+    'wallpaper-preloader.js','music.css','music.js','music-background.js','music-visualizers/reference/runtime.js',
+    'music-effects/rain-window.js','music-material/scene.js','music-background/catalog.json',
+    'assets/music/SOURCES.md','assets/island-styles/music.png','assets/island-styles/music-en.png'];
+  for(const relative of stale)await put(destination,relative,'stale feature file');
   await put(source,'build-artifacts/new-browser/extra.png');
   run();
-  for(const relative of stale)await assert.rejects(access(path.join(destination,relative)),{code:'ENOENT'});
+  for(const relative of stale)await assert.rejects(access(path.join(destination,relative)),{code:'ENOENT'},`stale removed: ${relative}`);
+  for(const relative of included)assert.equal(await readFile(path.join(destination,relative),'utf8'),'fixture','retained file stays staged');
   assert.equal(await readFile(path.join(destination,'payload-manifest.txt'),'utf8'),manifest);
   assert.equal(await readFile(header,'utf8'),integrity,'new test evidence cannot change the product identity');
   t.diagnostic(`UI staging fixture: ${root}`);

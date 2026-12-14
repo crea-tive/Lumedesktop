@@ -1,4 +1,4 @@
-// Test-only host fixture. No preview commands or account/network access in the product.
+// Test-only host fixture. No preview commands or network access in the product.
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
@@ -16,22 +16,10 @@ function installFixture(initialSettings = {}) {
   const listeners = new Set(), commands = [];
   let settings = {version:1,type:"app-settings-state",revision:1,language:"zh-CN",balancedMode:true,
     autostart:false,busy:false,error:"",update:{status:"current",version:"1.1.6",progress:0},...initialSettings};
-  let account = {version:1,type:"account-state",revision:1,status:"signed-out",busy:false,error:"",profile:null};
-  let wallpaperRevision=0;
   const receive = message => listeners.forEach(listener => listener({data:message}));
   window.harness = {
     commands, receive,
     settings(fields) {settings = {...settings,...fields,revision:settings.revision+1};receive(settings);},
-    account(signedIn) {
-      account = {...account,revision:account.revision+1,status:signedIn?"signed-in":"signed-out",
-        profile:signedIn?{id:"fixture-user",displayName:"测试用户",avatarUrl:"",vip:false,vipExpiresAt:""}:null};
-      receive(account);
-    },
-    quota() {receive({version:1,type:"wallpaper-engagement-notice",id:"fixture",error:"WALLPAPER_DOWNLOAD_STATS_QUOTA"});},
-    hardQuota(error="WALLPAPER_DOWNLOAD_QUOTA") {receive({version:1,type:"wallpaper-state",revision:++wallpaperRevision,
-      status:"idle",error:"",loadStatus:"loaded",playerAvailable:true,catalogStatus:"ready",catalogError:"",
-      catalog:[],library:[],displays:[],pauseFullscreen:false,
-      download:{id:"fixture",status:"failed",received:0,total:100,error}});},
   };
   window.chrome = {webview:{
     addEventListener(type,listener) {if(type==="message")listeners.add(listener);},
@@ -40,9 +28,8 @@ function installFixture(initialSettings = {}) {
       if(window.harness.rejectUpdates && ["downloadUpdate","installUpdate"].includes(command?.action))
         throw new Error("fixture disconnected");
       commands.push(command);
-      if(command==="v1|ready")queueMicrotask(()=>{receive(settings);receive(account);});
+      if(command==="v1|ready")queueMicrotask(()=>{receive(settings);});
       if(command?.scope==="app-settings" && command.action==="snapshot")queueMicrotask(()=>receive(settings));
-      if(command?.scope==="account" && command.action==="snapshot")queueMicrotask(()=>receive(account));
     },
   }};
 }
@@ -188,29 +175,6 @@ try {
       assert.ok(colors.size>30,"dialog is visibly rendered");
       await page.screenshot({path:path.join(output,`${viewport.width}-${name}.png`)});
     };
-    await page.evaluate(()=>harness.quota());
-    assert.equal(await modal.isVisible(),true,"real quota notice opens a Lume dialog");
-    assert.equal(await page.locator("[data-lume-modal-title]").textContent(),"免费下载额度已用完");
-    await snapshot("guest-quota");
-    await page.keyboard.press("Escape");
-    await page.evaluate(()=>harness.hardQuota());
-    assert.equal(await modal.isVisible(),true,"download admission failure opens quota dialog through the real wallpaper-state bridge");
-    await page.evaluate(()=>harness.account(true));
-    assert.equal(await action.textContent(),"知道了","open quota follows accepted login");
-    await page.evaluate(()=>harness.account(false));
-    assert.equal(await action.textContent(),"登录","open quota follows accepted logout");
-    await action.click();
-    assert.equal(await page.locator(".application-settings").getAttribute("data-settings-section"),"user");
-    assert.equal(await modal.isVisible(),false);
-    await page.evaluate(()=>harness.account(true));
-    await page.evaluate(()=>harness.quota());
-    assert.equal(await action.textContent(),"知道了");
-    assert.equal(await page.locator("[data-lume-modal-body]").isVisible(),false);
-    await snapshot("signed-in-quota");
-    await page.keyboard.press("Escape");
-    await page.evaluate(()=>harness.receive({version:1,type:"wallpaper-engagement-notice",id:"fixture",error:"WALLPAPER_DOWNLOAD_STATS_FAILED"}));
-    assert.equal(await modal.isVisible(),false);
-    assert.match(await page.locator("#notice").textContent(),/下载数量记录失败/);
     await page.evaluate(()=>harness.settings({update:{status:"available",version:"1.0.4",progress:0}}));
     assert.equal(await modal.isVisible(),false,"background availability stays in settings");
     for (const kind of ['available','disabled','incompatible','current','error']) {
@@ -267,29 +231,20 @@ try {
       assert.equal(await modal.isVisible(),false);
     }
     await page.evaluate(()=>{
-      harness.quota();
       harness.settings({error:"",update:{status:"available",version:"1.0.8",progress:0}});
       harness.receive({version:1,type:"app-update-notice",kind:"available",updateVersion:"1.0.8",error:"",manual:true});
     });
-    assert.equal(await page.locator("[data-lume-modal-title]").textContent(),"今日下载额度已用尽","background updates do not replace the signed-in quota prompt");
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(()=>document.querySelector("[data-lume-modal-title]").textContent==="发现新版本");
+    assert.equal(await page.locator("[data-lume-modal-title]").textContent(),"发现新版本");
     await page.evaluate(()=>harness.settings({language:"en"}));
     assert.equal(await page.locator("[data-lume-modal-title]").textContent(),"Update available");
-    await page.keyboard.press("Escape");
-    await page.evaluate(()=>harness.quota());
-    assert.equal(await page.locator("[data-lume-modal-title]").textContent(),"Today's download quota is used up");
     await page.keyboard.press("Escape");
     await page.evaluate(()=>harness.receive({version:1,type:"test-update-preview",versionText:"preview"}));
     assert.equal(await modal.isVisible(),false,"no production preview protocol");
     await page.emulateMedia({reducedMotion:"reduce"});
-    await page.evaluate(()=>harness.quota());
-    assert.equal(await modal.evaluate(e=>getComputedStyle(e).animationName),"none");
     await page.evaluate(()=>harness.receive({version:1,type:"app-update-notice",kind:"disabled",
       updateVersion:"1.0.3",error:"update-disabled",manual:true}));
-    assert.equal(await page.locator("[data-lume-modal-title]").textContent(),"Today's download quota is used up");
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(()=>document.querySelector("[data-lume-modal-title]").textContent==="Update available");
+    await page.locator("[data-lume-modal-title]").waitFor();
+    assert.equal(await modal.evaluate(e=>getComputedStyle(e).animationName),"none");
     assert.equal(await action.textContent(),"OK","unsupported installs never offer download/install");
     assert.match(await page.locator("[data-lume-modal-body]").textContent(),/not supported/);
     await page.keyboard.press("Escape");
