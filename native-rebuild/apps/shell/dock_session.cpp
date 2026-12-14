@@ -983,6 +983,12 @@ struct DockSession::Impl {
         if (index >= items.size()) return;
         const auto item = items[index];
         if (item.kind != dock::Kind::Collection) collectionPopup.Hide();
+        // Hand the desktop back before asking another program to come forward.
+        // A summoned Dock sits above everything, and Windows refuses to give the
+        // foreground to a window that a topmost one is covering - which is why a
+        // click in a fullscreen program looked ignored while its preview worked.
+        // The preview only draws; the click has to reach the other program.
+        if (summoned) EndSummon();
         switch (item.kind) {
         case dock::Kind::Collection: ShowCollection(item.path.substr(11)); return;
         case dock::Kind::SystemTray: {
