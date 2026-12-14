@@ -521,6 +521,17 @@ bool BringForward(HWND window, bool animateActivation) {
     restore(window);
     if (target != window) restore(target);
     if (SetForegroundWindow(target) || GetForegroundWindow() == target) return true;
+    // Windows only lets a process take the foreground when it received the last
+    // input. The Dock is WS_EX_NOACTIVATE, so the click that got us here never
+    // counted and the request is refused - which is why holding Alt while
+    // clicking works, since a key press lifts the lock. A zero-distance mouse
+    // move is the smallest input that lifts it the same way without moving the
+    // pointer or pressing anything the target program would see.
+    INPUT lift{};
+    lift.type = INPUT_MOUSE;
+    lift.mi.dwFlags = MOUSEEVENTF_MOVE;
+    SendInput(1, &lift, sizeof(lift));
+    if (SetForegroundWindow(target) || GetForegroundWindow() == target) return true;
     // The foreground lock refuses a request that did not come from the current
     // foreground thread, which is what a click on the Dock is. Joining the
     // target's own queue is what makes the retry succeed: the foreground can
@@ -530,6 +541,7 @@ bool BringForward(HWND window, bool animateActivation) {
     const DWORD owner = GetWindowThreadProcessId(target, nullptr);
     const bool attached = owner && owner != self && AttachThreadInput(self, owner, TRUE);
     BringWindowToTop(target);
+    SetFocus(target);
     SetForegroundWindow(target);
     if (attached) AttachThreadInput(self, owner, FALSE);
     if (GetForegroundWindow() == target || GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) == window) return true;
