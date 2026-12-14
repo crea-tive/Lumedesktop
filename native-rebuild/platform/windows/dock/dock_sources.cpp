@@ -509,14 +509,20 @@ bool BringForward(HWND window, bool animateActivation) {
         // Prepare both minimized and background windows before their native activation.
         SendMessageTimeoutW(window, dock_animation::ActivatedMessage(), 0, 0, SMTO_ABORTIFHUNG, 200, nullptr);
     }
-    const auto restore = [animateActivation](HWND hwnd) {
+    const auto restore = [](HWND hwnd) {
         if (!IsIconic(hwnd)) return;
-        // Let the app's own UI thread perform its restore, as with a title-bar command.
-        if (animateActivation) {
-            SendMessageTimeoutW(hwnd, WM_SYSCOMMAND, SC_RESTORE, 0, SMTO_ABORTIFHUNG, 250, nullptr);
-            if (!IsIconic(hwnd)) return;
-        }
+        // Ask the program to restore itself, the way its title bar and the
+        // taskbar do. A framework window - BetterGI is WPF - keeps its own idea
+        // of being minimized and ignores ShowWindow from another thread, so the
+        // window stayed a 159x27 stub while SetForegroundWindow reported
+        // success. This runs even when activation animation is off: the command
+        // is not an animation, it is the only restore that works.
+        SendMessageTimeoutW(hwnd, WM_SYSCOMMAND, SC_RESTORE, 0, SMTO_ABORTIFHUNG, 300, nullptr);
+        if (!IsIconic(hwnd)) return;
+        // Still minimized: fall back to the plain call for programs that answer
+        // neither, then place it as the shell would.
         ShowWindow(hwnd, SW_RESTORE);
+        if (IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_SHOWNORMAL);
     };
     restore(window);
     if (target != window) restore(target);
@@ -524,26 +530,28 @@ bool BringForward(HWND window, bool animateActivation) {
     // Windows only lets a process take the foreground when it received the last
     // input. The Dock is WS_EX_NOACTIVATE, so the click that got us here never
     // counted and the request is refused - which is why holding Alt while
-    // clicking works, since a key press lifts the lock. A zero-distance mouse
-    // move is the smallest input that lifts it the same way without moving the
-    // pointer or pressing anything the target program would see.
-    INPUT lift{};
-    lift.type = INPUT_MOUSE;
-    lift.mi.dwFlags = MOUSEEVENTF_MOVE;
-    SendInput(1, &lift, sizeof(lift));
+    // clicking works. A key press is what lifts the lock; a mouse move does not,
+    // since a pointer that does not actually travel is filtered out. Shift on
+    // its own changes nothing in any program.
+    INPUT keys[2]{};
+    keys[0].type = INPUT_KEYBOARD;
+    keys[0].ki.wVk = VK_SHIFT;
+    keys[1].type = INPUT_KEYBOARD;
+    keys[1].ki.wVk = VK_SHIFT;
+    keys[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, keys, sizeof(INPUT));
     if (SetForegroundWindow(target) || GetForegroundWindow() == target) return true;
-    // The foreground lock refuses a request that did not come from the current
-    // foreground thread, which is what a click on the Dock is. Joining the
-    // target's own queue is what makes the retry succeed: the foreground can
-    // still be moving right after a summoned Dock withdraws, so attaching to
-    // whoever happens to own it at that instant is not reliable.
+    // Joining the current foreground thread is what grants the right to change
+    // the foreground at all; the target's own queue does not, because it is not
+    // the one holding the lock.
     const DWORD self = GetCurrentThreadId();
-    const DWORD owner = GetWindowThreadProcessId(target, nullptr);
-    const bool attached = owner && owner != self && AttachThreadInput(self, owner, TRUE);
+    const HWND foreground = GetForegroundWindow();
+    const DWORD holder = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
+    const bool attached = holder && holder != self && AttachThreadInput(self, holder, TRUE);
     BringWindowToTop(target);
     SetFocus(target);
     SetForegroundWindow(target);
-    if (attached) AttachThreadInput(self, owner, FALSE);
+    if (attached) AttachThreadInput(self, holder, FALSE);
     if (GetForegroundWindow() == target || GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) == window) return true;
     return IsWindowVisible(target) && !IsIconic(target) && !IsIconic(window);
 }
