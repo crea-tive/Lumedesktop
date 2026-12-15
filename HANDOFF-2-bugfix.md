@@ -48,15 +48,15 @@ git fetch origin && git merge origin/main      # 拉原作者更新（可能冲�
 
 | 项目 | 状态 |
 |---|---|
-| 分支 | `strip-music-wallpaper-account`（基于 `59a2612`；`59f25d4` P1 UI 删除、`eaf9486` Batch1-5、`43799f3` staging 收尾） |
-| 工作区 | 干净（`59f25d4` P1、`eaf9486` Batch1-5、`43799f3` staging 收尾均已提交） |
+| 分支 | `strip-music-wallpaper-account`（基于 `59a2612`；`59f25d4` P1 UI 删除、`eaf9486` Batch1-5、`43799f3` staging 收尾、`957672d` HANDOFF 更新） |
+| 工作区 | 干净（全部已提交） |
 | UI 运行时 | music / wallpaper / account 模块已删除（P1：`59f25d4`，138 文件）；Batch1-5 清理了源目录、样式、协议残留与安装脚本 |
-| 构建产物 | `build-artifacts\native-rebuild\release\LumeShell.exe` 已于 2026-12-15 重新编译（7.52 MB，哈希 `FC82C3E4818CB937...734B50C7E`）；staging UI 346 文件，旧音乐目录/壁纸图标文档已清除 |
-| 安装版 | `%LOCALAPPDATA%\Programs\Lume\`（**仍是旧构建**，旧哈希 `7E172FC514539E7A...E116B0`，未重装） |
-| 哈希一致性 | 构建 ≠ 安装（待重装后校验）；旧安装版未同步 |
-| 用户实测 | Dock 全部已知 bug 已修复，正常使用中 |
+| 构建产物 | `build-artifacts\native-rebuild\release\LumeShell.exe`（7.52 MB，哈希 `FC82C3E4818CB937...734B50C7E`）；staging UI 346 文件 |
+| 安装版 | `%LOCALAPPDATA%\Programs\Lume\`（已重装，384 文件，UI 346 文件，无 account.js/music.js/music-visualizers） |
+| 哈希一致性 | 构建 = 安装 = `FC82C3E4818CB9379FD147E6E2A0CD341A952170ECBAB65A41FF316734B50C7E` ✅ |
+| 用户实测 | 2026-12-15 重装后初步使用未发现问题；Dock 全部已知 bug 已修复 |
 
-**重要**：构建产物已在 Batch3-5 后重新生成（`cmake --build --preset windows-release --target LumeShell`），但安装版尚未更新。需要用户确认后按第七章「安装流程（完整 6 步）」打包、卸载旧版、安装、校验哈希。另：`island-expanded/music.png` 与 `lume-rounded-v1/music-*.png` 运行时仍被引用（`expanded-widgets.js:8` 的 id 0、`island-styles.js`、`lume-icons.js` 的 names），**暂保留在源与 staging 中**，待 Batch4b 与之一起处理。
+**重要**：2026-12-15 已按第七章重新编译、打包（`dist\LumeSetup-Personal.exe` 17.84 MB）、卸载旧版、静默安装并校验哈希一致。另：`island-expanded/music.png` 与 `lume-rounded-v1/music-*.png` 运行时仍被引用（`expanded-widgets.js:8` 的 id 0、`island-styles.js`、`lume-icons.js` 的 names），**暂保留在源与 staging 中**，待 Batch4b 与之一起处理。
 
 配置文件：
 
@@ -259,7 +259,7 @@ Set-Content -LiteralPath "$env:TEMP\b.cmd" -Value $cmd -Encoding ASCII
 ### 安装流程（完整 6 步）
 
 > 个人安装器走 `tools/personal-installer/` 的 IExpress 自解压方案，**不使用 `native-rebuild/packaging/LumeSetup.iss`**（上游 Inno Setup 安装脚本，其内已删去 `Wallpapers`/`LumeMusicHost.exe`/`music-runtime.json`/`wallpaper-runtime` 残留，登录协议段保留）。
-> `LumeShell.exe` 构建产物已于 2026-12-15 重新编译（哈希 `FC82C3E4818CB937...734B50C7E`）；安装版仍是旧构建（`7E172FC514539E7A...E116B0`）。需要用户确认后按下面 6 步打包、卸载旧版、安装；重装后重新计算两个哈希。
+> `LumeShell.exe` 已于 2026-12-15 重新编译并安装（哈希 `FC82C3E4818CB937...734B50C7E`，构建与安装一致）；`dist\LumeSetup-Personal.exe` 为本次打包产物（17.84 MB）。下次改动后按下面 6 步重新生成。
 
 ```powershell
 # 0. 先杀 Lume 进程
@@ -333,7 +333,7 @@ git status --porcelain
 (Get-FileHash "$env:LOCALAPPDATA\Programs\Lume\LumeShell.exe").Hash
 ```
 
-当前 `build-artifacts\native-rebuild\release\LumeShell.exe` 已是 Batch3-5 后的新构建（`FC82C3E4818CB937...734B50C7E`），`%LOCALAPPDATA%\Programs\Lume\LumeShell.exe` 仍是旧构建（`7E172FC514539E7A...E116B0`），未重装；重装后两哈希必须一致才可通过。
+当前 `build-artifacts\native-rebuild\release\LumeShell.exe` 与 `%LOCALAPPDATA%\Programs\Lume\LumeShell.exe` 均为 `FC82C3E4818CB937...734B50C7E`（2026-12-15 重装后一致）；改动代码后需重新构建安装并再次核对。
 
 UI 测试基线：`cd native-rebuild/ui; node --test tests/*.test.js` 应为 373 tests / 284 pass / 6 fail / 83 skip（设置 `CMAKE` 环境变量时；6 个失败均既有：快照 hash、calendar 翻译、dynamicIsland ranges 两项、dock-animation-duration、settings-page-controller）。不设 `CMAKE` 时为 373 / 283 / 7 / 83（ui-staging 因 ENOENT 失败）。
 
