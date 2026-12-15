@@ -42,11 +42,16 @@ test('UI staging excludes browser evidence and removes artifacts from incrementa
     'account.js','wallpapers.js','wallpaper-drop.js','wallpaper-images.js','wallpaper-navigation.js',
     'wallpaper-preloader.js','music.css','music.js','music-background.js','music-visualizers/reference/runtime.js',
     'music-effects/rain-window.js','music-material/scene.js','music-background/catalog.json',
-    'assets/music/SOURCES.md','assets/island-styles/music.png','assets/island-styles/music-en.png'];
+    'assets/music/SOURCES.md','assets/island-styles/music.png','assets/island-styles/music-en.png',
+    'assets/sources/wallpaper-detail-icons.md'];
   for(const relative of stale)await put(destination,relative,'stale feature file');
+  for(const directory of ['music-visualizers','music-effects','music-material','music-background','assets/music'])
+    await mkdir(path.join(destination,directory),{recursive:true});
   await put(source,'build-artifacts/new-browser/extra.png');
   run();
   for(const relative of stale)await assert.rejects(access(path.join(destination,relative)),{code:'ENOENT'},`stale removed: ${relative}`);
+  for(const directory of ['music-visualizers','music-effects','music-material','music-background','assets/music'])
+    await assert.rejects(access(path.join(destination,directory)),{code:'ENOENT'},`stale directory removed: ${directory}`);
   for(const relative of included)assert.equal(await readFile(path.join(destination,relative),'utf8'),'fixture','retained file stays staged');
   assert.equal(await readFile(path.join(destination,'payload-manifest.txt'),'utf8'),manifest);
   assert.equal(await readFile(header,'utf8'),integrity,'new test evidence cannot change the product identity');

@@ -64,7 +64,12 @@ foreach(relative IN LISTS previous_feature_files)
      OR relative MATCHES "^wallpaper-[^/]*\\.(js|css)$"
      OR relative STREQUAL "assets/island-styles/music.png"
      OR relative STREQUAL "assets/island-styles/music-en.png"
+     OR relative STREQUAL "assets/sources/wallpaper-detail-icons.md"
      OR relative MATCHES "^(music-visualizers|music-effects|music-material|music-background|assets/music)/")
     file(REMOVE "${UI_DESTINATION}/${relative}")
   endif()
+endforeach()
+# Removed feature directories must not survive as empty shells in incremental output.
+foreach(removed_directory IN ITEMS music-visualizers music-effects music-material music-background assets/music)
+  file(REMOVE_RECURSE "${UI_DESTINATION}/${removed_directory}")
 endforeach()
